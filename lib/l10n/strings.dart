@@ -192,8 +192,6 @@ class Strings {
   String get diagHostGitHub => get('diagHostGitHub');
   String get diagDnsFail => get('diagDnsFail');
   String get diagHttpsFail => get('diagHttpsFail');
-  String get diagPlainOk => get('diagPlainOk');
-  String get diagPlainFail => get('diagPlainFail');
   String get sectionAbout => get('sectionAbout');
   String get versionLabel => get('versionLabel');
   String get checkUpdates => get('checkUpdates');
@@ -348,9 +346,9 @@ const Map<String, String> _ru = {
   'errUnsupportedTitle': 'Не поддерживается',
   'errUnsupportedBody':
       'Формат или возможность не поддерживаются этой версией Dazed.',
-  'errProviderChangedTitle': 'Провайдер изменил ответы',
+  'errProviderChangedTitle': 'Не удалось обработать ответ сервиса',
   'errProviderChangedBody':
-      'Сервис отвечает нестандартно — возможно, изменился интерфейс. Мы уже обрабатываем такие случаи в новых версиях.',
+      'Сервис вернул неожиданный ответ. Возможны изменения API или ограничения доступа. Попробуйте позже или откройте ссылку у провайдера.',
   'errGenericBody': 'Что-то пошло не так. Повторите попытку позже.',
   'errStorageTitle': 'Проблема с хранилищем',
   'errStorageBody':
@@ -441,7 +439,7 @@ const Map<String, String> _ru = {
   'diagTitle': 'Проверка соединения',
   'diagChecking': 'Проверяем…',
   'diagHint':
-      'Разрешение INTERNET выдаётся приложению при установке — запрашивать его в рантайме Android не позволяет. Если хост ниже недоступен, его блокирует сеть: VPN, частный DNS или оператор.',
+      'Разрешение INTERNET выдаётся приложению при установке — запрашивать его в рантайме Android не позволяет. Ответ HTTPS подтверждает доступность хоста, но не работу API или ссылки. При сбое проверьте VPN, DNS и сеть.',
   'diagLastError': 'Последняя ошибка',
   'diagAction': 'Проверить соединение',
   'diagHostYandex': 'Яндекс Диск',
@@ -449,10 +447,6 @@ const Map<String, String> _ru = {
   'diagHostGitHub': 'GitHub (обновления)',
   'diagDnsFail': 'DNS не отвечает',
   'diagHttpsFail': 'HTTPS',
-  'diagPlainOk':
-      'без фабрики подключений: OK ({status}) — причина была в приложении, оно уже переключилось на прямой клиент',
-  'diagPlainFail':
-      'без фабрики подключений: та же ошибка — хост блокирует сеть, а не приложение',
   'sectionAbout': 'О приложении',
   'versionLabel': 'Версия',
   'checkUpdates': 'Проверить обновления',
@@ -560,9 +554,9 @@ const Map<String, String> _en = {
   'errUnsupportedTitle': 'Unsupported',
   'errUnsupportedBody':
       'The format or capability is not supported by this version of Dazed.',
-  'errProviderChangedTitle': 'Provider changed its responses',
+  'errProviderChangedTitle': 'Could not process the service response',
   'errProviderChangedBody':
-      'The service responds in an unexpected way — the interface may have changed. Newer versions handle such cases.',
+      'The service returned an unexpected response. Its API may have changed or access may be restricted. Try again later or open the link with the provider.',
   'errGenericBody': 'Something went wrong. Please try again later.',
   'errStorageTitle': 'Storage problem',
   'errStorageBody':
@@ -652,7 +646,7 @@ const Map<String, String> _en = {
   'diagTitle': 'Connection check',
   'diagChecking': 'Checking…',
   'diagHint':
-      'The INTERNET permission is granted at install time — Android has no runtime prompt for network access. If a host below is unreachable, your network blocks it: VPN, private DNS or the operator.',
+      'The INTERNET permission is granted at install time — Android has no runtime prompt for network access. An HTTPS response only confirms host reachability, not that the API or link works. If a check fails, verify your VPN, DNS and network.',
   'diagLastError': 'Last error',
   'diagAction': 'Check connection',
   'diagHostYandex': 'Yandex Disk',
@@ -660,10 +654,6 @@ const Map<String, String> _en = {
   'diagHostGitHub': 'GitHub (updates)',
   'diagDnsFail': 'DNS not responding',
   'diagHttpsFail': 'HTTPS',
-  'diagPlainOk':
-      'without connection factory: OK ({status}) — the cause was in the app, which has already switched to a direct client',
-  'diagPlainFail':
-      'without connection factory: same failure — the network blocks the host, not the app',
   'sectionAbout': 'About',
   'versionLabel': 'Version',
   'checkUpdates': 'Check for updates',

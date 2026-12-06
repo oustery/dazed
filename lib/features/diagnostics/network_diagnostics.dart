@@ -7,19 +7,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/errors/app_error.dart';
 import '../../design_system/tokens.dart';
 import '../../l10n/strings.dart';
-import '../../core/network/connect_factory.dart';
 import '../settings/application/settings_controller.dart';
 
 /// Диагностика сети «Проверить соединение».
 ///
-/// Зачем: на реальных устройствах «Проблема с сетью» может означать
-/// блокировку конкретного хоста сетью/VPN/DNS, а может — дефект нашей
-/// фабрики подключений. Поэтому каждая проверка показывает:
-/// 1) IP-адреса, которые вернул DNS (видна ли подмена/блокировка DNS);
-/// 2) этап отказа (DNS → TCP:443 → HTTPS);
-/// 3) при отказе на HTTPS — повтор того же запроса БЕЗ фабрики
-///    подключений: если он проходит, причина была в приложении
-///    (AppHttpClient в таком случае сам переходит на простой клиент).
+/// Проверяет DNS, TCP и HTTPS независимо от клиентских запросов.
+/// HTTP-статус корневого адреса подтверждает только доступность сервера,
+/// но не работоспособность API или конкретной ссылки.
 class HostCheckResult {
   const HostCheckResult({
     required this.label,
@@ -27,7 +21,6 @@ class HostCheckResult {
     required this.detail,
     required this.ms,
     this.ips = '',
-    this.plainDetail,
   });
 
   final String label;
@@ -39,10 +32,6 @@ class HostCheckResult {
 
   /// IP-адреса из DNS (до трёх): подменённый DNS виден сразу.
   final String ips;
-
-  /// Итог повторного запроса без фабрики подключений (только при отказе
-  /// на этапе HTTPS).
-  final String? plainDetail;
 }
 
 /// Проверка одного хоста: DNS → TCP:443 → HTTPS GET (только корень).
@@ -56,13 +45,12 @@ Future<HostCheckResult> checkHost(
   final stopwatch = Stopwatch()..start();
   var ips = '';
 
-  HostCheckResult fail(String detail, {String? plainDetail}) => HostCheckResult(
+  HostCheckResult fail(String detail) => HostCheckResult(
     label: label,
     ok: false,
     detail: detail,
     ms: stopwatch.elapsedMilliseconds,
     ips: ips,
-    plainDetail: plainDetail,
   );
 
   String describe(Object e) => e.toString().split(', uri').first;
@@ -86,10 +74,9 @@ Future<HostCheckResult> checkHost(
   if (addresses.isEmpty) return fail(s?.diagDnsFail ?? 'DNS: нет адресов');
   ips = addresses.take(3).map((a) => a.address).join(', ');
 
-  // 2. TCP:443 — тем же IPv4-first порядком, что и в приложении.
+  // 2. TCP:443 использует те же системные DNS и стек, что и HttpClient.
   try {
-    final task = await connectHostIpv4First(host, 443);
-    final socket = await task.socket.timeout(timeout);
+    final socket = await Socket.connect(host, 443, timeout: timeout);
     socket.destroy();
   } on TimeoutException {
     return fail('TCP: таймаут · IP $ips');
@@ -101,64 +88,30 @@ Future<HostCheckResult> checkHost(
     return fail('TCP: ${describe(e)} · IP $ips');
   }
 
-  // 3. HTTPS GET корня с фабрикой подключений (как в приложении).
-  String httpsError;
+  // Любой HTTP-ответ подтверждает только доступность хоста, не API.
   try {
-    final response = await _httpsGet(host, timeout, useFactory: true);
+    final status = await _httpsGet(host, timeout);
     return HostCheckResult(
       label: label,
-      // Любой HTTP-ответ означает достижимость хоста (даже 403/404).
       ok: true,
-      detail: 'HTTPS ${response.statusCode} · IP $ips',
+      detail: 'HTTPS $status · IP $ips',
       ms: stopwatch.elapsedMilliseconds,
       ips: ips,
     );
-  } on Exception catch (e) {
-    httpsError = describe(e);
   } catch (e) {
-    httpsError = describe(e);
+    return fail('${s?.diagHttpsFail ?? 'HTTPS'}: ${describe(e)} · IP $ips');
   }
-
-  // 4. Отказ на HTTPS: изоляция причины — тот же запрос БЕЗ фабрики.
-  //    Успех простого клиента = дефект фабрики подключений приложения
-  //    (AppHttpClient при таком исходе сам переходит на простой клиент).
-  //    Тот же отказ = сеть блокирует хост (DPI/VPN/DNS), приложение
-  //    ни при чём.
-  final plain = await _plainProbe(host, timeout, s);
-  return fail(
-    '${s?.diagHttpsFail ?? 'HTTPS'}: $httpsError · IP $ips',
-    plainDetail: plain,
-  );
 }
 
-Future<HttpClientResponse> _httpsGet(
-  String host,
-  Duration timeout, {
-  required bool useFactory,
-}) async {
-  HttpClient? client;
+Future<int> _httpsGet(String host, Duration timeout) async {
+  final client = HttpClient()..connectionTimeout = timeout;
   try {
-    client = HttpClient()..connectionTimeout = timeout;
-    if (useFactory) client.connectionFactory = connectIpv4First;
     final request = await client.getUrl(Uri.https(host, '/')).timeout(timeout);
     request.headers.set('User-Agent', 'Dazed-diagnostics');
     final response = await request.close().timeout(timeout);
-    await response.drain<void>();
-    return response;
+    return response.statusCode;
   } finally {
-    client?.close(force: true);
-  }
-}
-
-Future<String> _plainProbe(String host, Duration timeout, Strings? s) async {
-  try {
-    final response = await _httpsGet(host, timeout, useFactory: false);
-    return (s?.diagPlainOk ?? 'без фабрики: OK').replaceAll(
-      '{status}',
-      '${response.statusCode}',
-    );
-  } catch (_) {
-    return s?.diagPlainFail ?? 'без фабрики: та же ошибка';
+    client.close(force: true);
   }
 }
 
@@ -309,13 +262,6 @@ class _NetworkDiagnosticsDialogState
                         : theme.colorScheme.error,
                   ),
                 ),
-                if (result?.plainDetail != null)
-                  Text(
-                    result!.plainDetail!,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
               ],
             ),
           ),
