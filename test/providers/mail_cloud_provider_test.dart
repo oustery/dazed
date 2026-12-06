@@ -198,9 +198,12 @@ void main() {
     // превращал 400 в InvalidLinkError и врал «Не удалось распознать
     // ссылку» (реплика пользователя v0.1.3: cloud.mail.ru/public/...).
     final provider = MailCloudProvider(
-      httpClient: AppHttpClient(client: MailMock(folder: {
-        'ckb9/L1P7LGCGo': (400, '<html>challenge</html>'),
-      }, dispatcher: [])),
+      httpClient: AppHttpClient(
+        client: MailMock(
+          folder: {'ckb9/L1P7LGCGo': (400, '<html>challenge</html>')},
+          dispatcher: [],
+        ),
+      ),
     );
     final target = const UrlGuard().detect(
       'https://cloud.mail.ru/public/ckb9/L1P7LGCGo',
