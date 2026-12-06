@@ -3,9 +3,7 @@ package io.github.oustery.dazed
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.os.Bundle
 import android.provider.Settings
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import androidx.core.content.PackageManagerCompat
 import androidx.core.content.pm.PackageInfoCompat
@@ -24,24 +22,42 @@ class MainActivity : FlutterActivity() {
     private var eventSink: EventChannel.EventSink? = null
     private var pendingLink: String? = null
     private var exportResult: MethodChannel.Result? = null
+    private var exportSource: File? = null
 
-    /// SAF «Сохранить в…»: ACTION_CREATE_DOCUMENT. MIME обобщённый,
-    /// имя файла задаёт Dart.
-    private val exportLauncher = registerForActivityResult(
-        ActivityResultContracts.CreateDocument("application/octet-stream")
-    ) { uri: Uri? ->
+    companion object {
+        private const val EXPORT_REQUEST_CODE = 4201
+    }
+
+    /// SAF «Сохранить в…»: ACTION_CREATE_DOCUMENT через классический
+    /// startActivityForResult (FlutterActivity не является
+    /// androidx ComponentActivity, registerForActivityResult недоступен).
+    private fun launchExport(fileName: String) {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/octet-stream"
+            putExtra(Intent.EXTRA_TITLE, fileName)
+        }
+        startActivityForResult(intent, EXPORT_REQUEST_CODE)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != EXPORT_REQUEST_CODE) return
         val pending = exportResult
         exportResult = null
-        if (pending == null) return@registerForActivityResult
-        if (uri == null) {
+        if (pending == null) return
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) {
             pending.success(false)
-            return@registerForActivityResult
+            return
         }
-        pending.success(try {
-            copyToUri(uri)
-        } catch (e: Exception) {
-            false
-        })
+        pending.success(
+            try {
+                copyToUri(uri)
+            } catch (e: Exception) {
+                false
+            }
+        )
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -95,7 +111,7 @@ class MainActivity : FlutterActivity() {
                         } else {
                             exportSource = file
                             exportResult = result
-                            exportLauncher.launch(fileName)
+                            launchExport(fileName)
                         }
                     }
                     else -> result.notImplemented()
@@ -194,7 +210,5 @@ class MainActivity : FlutterActivity() {
         }
         return true
     }
-
-    private var exportSource: File? = null
 }
 
