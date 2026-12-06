@@ -1,0 +1,19 @@
+# Lints проекта Dazed. Основа — flutter_lints (см. pubspec).
+# Отступление (зафиксировано в README): package:flutter/material.dart
+# сохранён вместо material_ui до отдельной задачи миграции — deprecation
+# информационный, поведение Material 3 не меняется.
+analyzer:
+  errors:
+    deprecated_member_use: ignore
+  exclude:
+    - build/**
+    - android/**
+
+include: package:flutter_lints/flutter.yaml
+
+linter:
+  rules:
+    avoid_print: true
+    prefer_single_quotes: true
+    always_declare_return_types: true
+    unawaited_futures: false

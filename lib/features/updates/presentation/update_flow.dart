@@ -1,0 +1,173 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../design_system/tokens.dart';
+import '../../../app/platform_channel.dart';
+import '../../settings/application/settings_controller.dart';
+import '../data/update_service.dart';
+
+/// Полный поток обновления (раздел 9 плана): проверка → диалог с примечаниями
+/// → загрузка APK → проверка подписи/размера/hash → разрешение на установку
+/// → системный установщик. Пользователь подтверждает каждый шаг.
+Future<void> runUpdateCheck(
+  BuildContext context,
+  WidgetRef ref, {
+  required bool force,
+}) async {
+  final s = ref.read(stringsProvider);
+  final service = ref.read(updateServiceProvider);
+
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) =>
+        const AlertDialog(content: Center(child: CircularProgressIndicator())),
+  );
+
+  final result = await service.check(force: force);
+  if (!context.mounted) return;
+  Navigator.of(context).pop();
+
+  switch (result) {
+    case UpdateAvailable():
+      if (context.mounted) {
+        await _offerUpdate(context, ref, result);
+      }
+    case UpdateUpToDate():
+      if (force && context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(s.updateUpToDate)));
+      }
+    case UpdateUnavailable():
+      if (force && context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(s.updateFailed)));
+      }
+  }
+}
+
+Future<void> _offerUpdate(
+  BuildContext context,
+  WidgetRef ref,
+  UpdateAvailable available,
+) async {
+  final s = ref.read(stringsProvider);
+  final proceed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      icon: const Icon(Icons.system_update_outlined),
+      title: Text(s.updateAvailableTitle),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('${s.versionLabel}: ${available.versionName}'),
+          Text('${s.updateSize}: ${formatUpdateSize(available.apk.sizeBytes)}'),
+          if (available.manifest.notes.isNotEmpty) ...[
+            const SizedBox(height: Ds.s12),
+            Text(s.updateNotes, style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: Ds.s4),
+            Text(available.manifest.notes),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(s.later),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(s.updateAction),
+        ),
+      ],
+    ),
+  );
+  if (proceed != true || !context.mounted) return;
+
+  final service = ref.read(updateServiceProvider);
+  // Навигатор и мессенджер захватываем до асинхронных разрывов.
+  final navigator = Navigator.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+
+  // Диалог загрузки (неопределённый прогресс: размер уже показан).
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => AlertDialog(
+      title: Text(s.updateDownloading),
+      content: const LinearProgressIndicator(),
+    ),
+  );
+
+  String? apkPath;
+  try {
+    apkPath = await service.downloadApk(
+      available,
+      onProgress: (received, total) {},
+    );
+  } catch (_) {
+    apkPath = null;
+  }
+  if (!context.mounted) return;
+  navigator.pop();
+
+  if (apkPath == null) {
+    messenger.showSnackBar(SnackBar(content: Text(s.updateIntegrityFailed)));
+    return;
+  }
+
+  // Разрешение «Установка неизвестных приложений»: поясняем до перехода
+  // в системные настройки; установка подтверждается только в системном UI.
+  final canInstall = await DazedPlatform.canRequestPackageInstalls();
+  if (!context.mounted) return;
+  if (!canInstall) {
+    final granted = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.install_mobile_outlined),
+        title: Text(s.updateInstallPermission),
+        content: Text(s.updateInstallPermissionDesc),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            onPressed: () async {
+              Navigator.of(context).pop(true);
+              await DazedPlatform.openInstallPermissionSettings();
+            },
+            child: Text(s.updateGrantPermission),
+          ),
+        ],
+      ),
+    );
+    if (granted != true) return;
+    // Пользователь вернулся из настроек: предлагаю повторить проверку.
+    if (context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(s.checkUpdates)));
+    }
+    return;
+  }
+
+  final started = await service.install(apkPath);
+  if (!started && context.mounted) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(s.updateInstallPermission)));
+  }
+}
+
+/// Автоматическая проверка на старте: с ограничением частоты, без
+/// принуждения (никаких принудительных обновлений).
+Future<void> runStartupUpdateCheck(BuildContext context, WidgetRef ref) async {
+  final settings = ref.read(settingsControllerProvider);
+  if (!settings.autoUpdateCheck) return;
+  if (!context.mounted) return;
+  await runUpdateCheck(context, ref, force: false);
+}

@@ -1,0 +1,293 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../../core/security/url_guard.dart';
+import '../../../design_system/components.dart';
+import '../../../l10n/strings.dart';
+import '../../../providers/registry.dart';
+import '../../settings/application/settings_controller.dart';
+import '../application/intent_receiver.dart';
+import '../application/library_controller.dart';
+
+/// Экран «Добавление»: вставка URL, распознавание провайдера, понятные
+/// ошибки, необязательные имя и заметка; проверка не блокирует интерфейс.
+class AddLinkScreen extends ConsumerStatefulWidget {
+  const AddLinkScreen({super.key, this.initialUrl});
+
+  final String? initialUrl;
+
+  @override
+  ConsumerState<AddLinkScreen> createState() => _AddLinkScreenState();
+}
+
+class _AddLinkScreenState extends ConsumerState<AddLinkScreen> {
+  late final TextEditingController _url;
+  final _name = TextEditingController();
+  final _note = TextEditingController();
+  bool _checking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _url = TextEditingController(text: widget.initialUrl ?? '');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Ссылка из Share intent могла прийти уже после открытия экрана.
+      final incoming = ref.read(incomingLinkProvider);
+      if ((incoming != null && incoming.isNotEmpty) && _url.text.isEmpty) {
+        _url.text = incoming;
+        ref.read(incomingLinkProvider.notifier).consume();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _url.dispose();
+    _name.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = ref.watch(stringsProvider);
+    final target = _url.text.trim().isEmpty
+        ? null
+        : providerRegistry.detect(_url.text.trim());
+    ref.listen<String?>(incomingLinkProvider, (prev, next) {
+      if (next != null && next.isNotEmpty) {
+        _url.text = next;
+        ref.read(incomingLinkProvider.notifier).consume();
+      }
+    });
+
+    return Scaffold(
+      appBar: AppBar(title: Text(s.addTitle)),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          TextField(
+            controller: _url,
+            keyboardType: TextInputType.url,
+            autocorrect: false,
+            enableSuggestions: false,
+            maxLines: 2,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              hintText: s.addUrlHint,
+              prefixIcon: const Icon(Icons.link_outlined),
+              suffixIcon: IconButton(
+                tooltip: s.pasteTooltip,
+                icon: const Icon(Icons.content_paste_outlined),
+                onPressed: _pasteFromClipboard,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          _ProviderStatus(target: target, text: _url.text, s: s),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _name,
+            decoration: InputDecoration(hintText: s.addNameHint),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _note,
+            maxLines: 3,
+            decoration: InputDecoration(hintText: s.addNoteHint),
+          ),
+          const SizedBox(height: 24),
+          if (_checking)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: LinearProgressIndicator(minHeight: 3),
+            ),
+          FilledButton.icon(
+            onPressed: _checking ? null : _submit,
+            icon: const Icon(Icons.add_link_outlined),
+            label: Text(s.addButton),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            s.privacyNote,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.outline,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pasteFromClipboard() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text?.trim();
+    if (text != null && text.isNotEmpty) {
+      // Автоматическое чтение буфера НЕ выполняется — только по явному нажатию
+      // (раздел 3 плана: никакого автоматического чтения буфера обмена).
+      setState(() => _url.text = text);
+    }
+  }
+
+  Future<void> _submit({bool allowDuplicate = false}) async {
+    final s = ref.read(stringsProvider);
+    setState(() => _checking = true);
+    final result = await ref
+        .read(libraryControllerProvider.notifier)
+        .add(
+          rawUrl: _url.text,
+          title: _name.text,
+          note: _note.text,
+          allowDuplicate: allowDuplicate,
+        );
+    if (!mounted) return;
+    setState(() => _checking = false);
+
+    switch (result) {
+      case AddOk(:final source):
+        if (context.mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(s.addSuccess)));
+          context.go('/folder/${source.id}');
+        }
+      case AddDuplicate(:final existing):
+        final proceed = await _confirmDuplicate(existing.title, s);
+        if (proceed == true) {
+          await _submit(allowDuplicate: true);
+        }
+      case AddInvalid():
+        _showError(context, s.errInvalidLinkTitle, s.errInvalidLinkBody);
+      case AddError(:final code):
+        final (title, body) = _errorMessage(code, s);
+        _showError(
+          context,
+          title,
+          body,
+          errorCode: code,
+          url: _url.text.trim(),
+        );
+    }
+  }
+
+  Future<bool?> _confirmDuplicate(String title, Strings s) {
+    return showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(s.addExistsTitle),
+        content: Text('${s.addExistsBody}\n\n«$title»'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(s.addAnyway),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showError(
+    BuildContext context,
+    String title,
+    String body, {
+    String? errorCode,
+    String url = '',
+  }) {
+    final s = ref.read(stringsProvider);
+    showDialog<void>(
+      context: context,
+      builder: (context) {
+        final isPassword = errorCode == 'passwordRequired';
+        return AlertDialog(
+          icon: const Icon(Icons.error_outline),
+          title: Text(title),
+          content: Text(body),
+          actions: [
+            if (isPassword)
+              TextButton(
+                onPressed: () async {
+                  final uri = Uri.tryParse(url);
+                  if (uri != null && await canLaunchUrl(uri)) {
+                    await launchUrl(uri, mode: LaunchMode.externalApplication);
+                  }
+                },
+                child: Text(s.openProviderPage),
+              ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(s.close),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  (String, String) _errorMessage(String code, Strings s) => switch (code) {
+    'invalidLink' => (s.errInvalidLinkTitle, s.errInvalidLinkBody),
+    'notFound' => (s.errNotFoundTitle, s.errNotFoundBody),
+    'accessDenied' => (s.errAccessDeniedTitle, s.errAccessDeniedBody),
+    'passwordRequired' => (s.errPasswordTitle, s.errPasswordBody),
+    'rateLimited' => (s.errRateLimitedTitle, s.errRateLimitedBody),
+    'network' => (s.errNetworkTitle, s.errNetworkBody),
+    'unsupported' => (s.errUnsupportedTitle, s.errUnsupportedBody),
+    'providerChanged' => (s.errProviderChangedTitle, s.errProviderChangedBody),
+    'storage' => (s.errStorageTitle, s.errStorageBody),
+    _ => (s.errNetworkTitle, s.errNetworkBody),
+  };
+}
+
+class _ProviderStatus extends StatelessWidget {
+  const _ProviderStatus({
+    required this.target,
+    required this.text,
+    required this.s,
+  });
+
+  final LinkTarget? target;
+  final String text;
+  final Strings s;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    if (text.trim().isEmpty) {
+      return const SizedBox.shrink();
+    }
+    if (target == null) {
+      return Row(
+        children: [
+          Icon(Icons.help_outline, size: 16, color: theme.colorScheme.outline),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              s.errInvalidLinkBody,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.outline,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    final label = switch (target!.provider) {
+      ProviderId.yandexDisk => s.providerYandex,
+      ProviderId.mailCloud => s.providerMail,
+    };
+    final kindLabel = target!.kind == LinkKind.file ? s.fileKind : s.folderName;
+    return Row(
+      children: [
+        TagChip(label: label, icon: Icons.check_circle_outline),
+        const SizedBox(width: 8),
+        Text(kindLabel, style: theme.textTheme.bodySmall),
+      ],
+    );
+  }
+}

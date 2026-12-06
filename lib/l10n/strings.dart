@@ -1,0 +1,579 @@
+/// Локализация RU/EN без кодогенерации (решение зафиксировано в README).
+/// Язык по умолчанию — русский; выбирается в настройках или берётся системный.
+library;
+
+enum AppLanguage { system, russian, english }
+
+class Strings {
+  const Strings._(this._values);
+
+  final Map<String, String> _values;
+
+  static const Strings ru = Strings._(_ru);
+  static const Strings en = Strings._(_en);
+
+  static Strings resolve(AppLanguage language, {String? systemLocaleCode}) {
+    switch (language) {
+      case AppLanguage.russian:
+        return ru;
+      case AppLanguage.english:
+        return en;
+      case AppLanguage.system:
+        final code = (systemLocaleCode ?? '').toLowerCase();
+        return code.startsWith('ru') ? ru : en;
+    }
+  }
+
+  String get(String key) => _values[key] ?? key;
+
+  // Общие
+  String get appName => get('appName');
+  String get cancel => get('cancel');
+  String get delete => get('delete');
+  String get save => get('save');
+  String get retry => get('retry');
+  String get close => get('close');
+  String get open => get('open');
+  String get later => get('later');
+  String get ok => get('ok');
+  String get loading => get('loading');
+  String get notNow => get('notNow');
+
+  // Библиотека
+  String get libraryTitle => get('libraryTitle');
+  String get libraryEmptyTitle => get('libraryEmptyTitle');
+  String get libraryEmptyBody => get('libraryEmptyBody');
+  String get libraryEmptyCta => get('libraryEmptyCta');
+  String get addLinkTooltip => get('addLinkTooltip');
+  String get searchSourcesHint => get('searchSourcesHint');
+  String get favoritesSection => get('favoritesSection');
+  String get downloadsTitle => get('downloadsTitle');
+  String get settingsTooltip => get('settingsTooltip');
+  String get deleteSourceTitle => get('deleteSourceTitle');
+  String get deleteSourceBody => get('deleteSourceBody');
+  String get lastOpened => get('lastOpened');
+  String get neverOpened => get('neverOpened');
+  String get openProviderPage => get('openProviderPage');
+  String get providerYandex => get('providerYandex');
+  String get providerMail => get('providerMail');
+  String get tagExperimental => get('tagExperimental');
+
+  // Добавление ссылки
+  String get addTitle => get('addTitle');
+  String get addUrlHint => get('addUrlHint');
+  String get addNameHint => get('addNameHint');
+  String get addNoteHint => get('addNoteHint');
+  String get addButton => get('addButton');
+  String get addChecking => get('addChecking');
+  String get addInvalid => get('addInvalid');
+  String get addAlreadyExists => get('addAlreadyExists');
+  String get addExistsTitle => get('addExistsTitle');
+  String get addExistsBody => get('addExistsBody');
+  String get addAnyway => get('addAnyway');
+  String get addSuccess => get('addSuccess');
+  String get pasteTooltip => get('pasteTooltip');
+  String get folderName => get('folderName');
+  String get fileKind => get('fileKind');
+
+  // Ошибки (титулы и описания)
+  String get errorTitle => get('errorTitle');
+  String get errInvalidLinkTitle => get('errInvalidLinkTitle');
+  String get errInvalidLinkBody => get('errInvalidLinkBody');
+  String get errNotFoundTitle => get('errNotFoundTitle');
+  String get errNotFoundBody => get('errNotFoundBody');
+  String get errAccessDeniedTitle => get('errAccessDeniedTitle');
+  String get errAccessDeniedBody => get('errAccessDeniedBody');
+  String get errPasswordTitle => get('errPasswordTitle');
+  String get errPasswordBody => get('errPasswordBody');
+  String get errRateLimitedTitle => get('errRateLimitedTitle');
+  String get errRateLimitedBody => get('errRateLimitedBody');
+  String get errNetworkTitle => get('errNetworkTitle');
+  String get errNetworkBody => get('errNetworkBody');
+  String get errUnsupportedTitle => get('errUnsupportedTitle');
+  String get errUnsupportedBody => get('errUnsupportedBody');
+  String get errProviderChangedTitle => get('errProviderChangedTitle');
+  String get errProviderChangedBody => get('errProviderChangedBody');
+  String get errStorageTitle => get('errStorageTitle');
+  String get errStorageBody => get('errStorageBody');
+  String get errNoNetworkTitle => get('errNoNetworkTitle');
+  String get errNoNetworkBody => get('errNoNetworkBody');
+
+  // Папка
+  String get folderSearchHint => get('folderSearchHint');
+  String get folderSearchScope => get('folderSearchScope');
+  String get folderEmpty => get('folderEmpty');
+  String get folderEmptyFiltered => get('folderEmptyFiltered');
+  String get sortMenu => get('sortMenu');
+  String get sortName => get('sortName');
+  String get sortDate => get('sortDate');
+  String get sortSize => get('sortSize');
+  String get sortAscending => get('sortAscending');
+  String get listTooltip => get('listTooltip');
+  String get gridTooltip => get('gridTooltip');
+  String get loadMore => get('loadMore');
+  String get itemsLoadedCount => get('itemsLoadedCount');
+  String get partialNotice => get('partialNotice');
+
+  // Загрузки
+  String get downloadsEmptyTitle => get('downloadsEmptyTitle');
+  String get downloadsEmptyBody => get('downloadsEmptyBody');
+  String get statusQueued => get('statusQueued');
+  String get statusRunning => get('statusRunning');
+  String get statusPaused => get('statusPaused');
+  String get statusCompleted => get('statusCompleted');
+  String get statusFailed => get('statusFailed');
+  String get statusCancelled => get('statusCancelled');
+  String get statusWaitingWifi => get('statusWaitingWifi');
+  String get pauseTooltip => get('pauseTooltip');
+  String get resumeTooltip => get('resumeTooltip');
+  String get cancelTooltip => get('cancelTooltip');
+  String get retryTaskTooltip => get('retryTaskTooltip');
+  String get exportTooltip => get('exportTooltip');
+  String get shareTooltip => get('shareTooltip');
+  String get removeTooltip => get('removeTooltip');
+  String get exportSuccess => get('exportSuccess');
+  String get exportFailed => get('exportFailed');
+  String get wifiOnlyBanner => get('wifiOnlyBanner');
+  String get downloadedFilesTitle => get('downloadedFilesTitle');
+  String get downloadFile => get('downloadFile');
+  String get openExternally => get('openExternally');
+  String get externalOpenWarning => get('externalOpenWarning');
+  String get speedOf => get('speedOf');
+
+  // Плеер и фото
+  String get playerCodecError => get('playerCodecError');
+  String get playerUrlExpired => get('playerUrlExpired');
+  String get playerPlay => get('playerPlay');
+  String get playerPause => get('playerPause');
+  String get playerFullscreen => get('playerFullscreen');
+  String get playerSpeed => get('playerSpeed');
+  String get photoLoadFailed => get('photoLoadFailed');
+  String get videoUnsupported => get('videoUnsupported');
+
+  // Настройки
+  String get settingsTitle => get('settingsTitle');
+  String get sectionAppearance => get('sectionAppearance');
+  String get themeLabel => get('themeLabel');
+  String get themeSystem => get('themeSystem');
+  String get themeLight => get('themeLight');
+  String get themeDark => get('themeDark');
+  String get languageLabel => get('languageLabel');
+  String get languageSystem => get('languageSystem');
+  String get sectionNetwork => get('sectionNetwork');
+  String get wifiOnly => get('wifiOnly');
+  String get wifiOnlyDesc => get('wifiOnlyDesc');
+  String get sectionStorage => get('sectionStorage');
+  String get cacheLimit => get('cacheLimit');
+  String get cacheLimitDesc => get('cacheLimitDesc');
+  String get clearCache => get('clearCache');
+  String get cacheCleared => get('cacheCleared');
+  String get cacheSizeLabel => get('cacheSizeLabel');
+  String get sectionAbout => get('sectionAbout');
+  String get versionLabel => get('versionLabel');
+  String get checkUpdates => get('checkUpdates');
+  String get updatesDesc => get('updatesDesc');
+  String get privacyNote => get('privacyNote');
+  String get licensesLabel => get('licensesLabel');
+
+  // Обновления
+  String get updateAvailableTitle => get('updateAvailableTitle');
+  String get updateAction => get('updateAction');
+  String get updateUpToDate => get('updateUpToDate');
+  String get updateChecking => get('updateChecking');
+  String get updateFailed => get('updateFailed');
+  String get updateDownloading => get('updateDownloading');
+  String get updateInstallPermission => get('updateInstallPermission');
+  String get updateInstallPermissionDesc => get('updateInstallPermissionDesc');
+  String get updateGrantPermission => get('updateGrantPermission');
+  String get updateIntegrityFailed => get('updateIntegrityFailed');
+  String get updateNotes => get('updateNotes');
+  String get updateSize => get('updateSize');
+
+  // Единицы
+  String get unitBytes => get('unitBytes');
+  String get unitKb => get('unitKb');
+  String get unitMb => get('unitMb');
+  String get unitGb => get('unitGb');
+  String get unitTb => get('unitTb');
+  String get perSecondSuffix => get('perSecond');
+
+  FileSizeBridge get fileSize => FileSizeBridge(this);
+}
+
+/// Мост к FileSizeFormat с локализованными единицами.
+class FileSizeBridge {
+  const FileSizeBridge(this.s);
+  final Strings s;
+}
+
+const Map<String, String> _ru = {
+  'appName': 'Dazed',
+  'cancel': 'Отмена',
+  'delete': 'Удалить',
+  'save': 'Сохранить',
+  'retry': 'Повторить',
+  'close': 'Закрыть',
+  'open': 'Открыть',
+  'later': 'Позже',
+  'ok': 'ОК',
+  'loading': 'Загрузка…',
+  'notNow': 'Не сейчас',
+
+  'libraryTitle': 'Библиотека',
+  'libraryEmptyTitle': 'Добавьте первую публичную ссылку',
+  'libraryEmptyBody':
+      'Вставьте публичную ссылку Яндекс Диска или Облака Mail.ru, отправьте её через системное меню «Поделиться» или откройте ссылку прямо в браузере с установленным Dazed. Аккаунт не требуется.',
+  'libraryEmptyCta': 'Добавить ссылку',
+  'addLinkTooltip': 'Добавить ссылку',
+  'searchSourcesHint': 'Поиск по сохранённым источникам',
+  'favoritesSection': 'Избранное',
+  'downloadsTitle': 'Загрузки',
+  'settingsTooltip': 'Настройки',
+  'deleteSourceTitle': 'Удалить источник?',
+  'deleteSourceBody':
+      'Ссылка и заметка будут удалены из библиотеки. Уже скачанные файлы останутся на устройстве — удаляйте их отдельно в разделе «Загрузки».',
+  'lastOpened': 'Последнее открытие',
+  'neverOpened': 'Не открывался',
+  'openProviderPage': 'Открыть у провайдера',
+  'providerYandex': 'Яндекс Диск',
+  'providerMail': 'Облако Mail.ru',
+  'tagExperimental': 'экспериментально',
+
+  'addTitle': 'Добавить публичную ссылку',
+  'addUrlHint': 'Публичная ссылка (https://…)',
+  'addNameHint': 'Название (необязательно)',
+  'addNoteHint': 'Заметка (необязательно)',
+  'addButton': 'Добавить',
+  'addChecking': 'Проверяем ссылку…',
+  'addInvalid':
+      'Не похоже на публичную ссылку Яндекс Диска или Облака Mail.ru. Ссылка должна начинаться с https://',
+  'addAlreadyExists': 'Эта ссылка уже есть в библиотеке.',
+  'addExistsTitle': 'Ссылка уже добавлена',
+  'addExistsBody':
+      'Дубликат не создаётся без подтверждения. Добавить ещё одну копию?',
+  'addAnyway': 'Всё равно добавить',
+  'addSuccess': 'Источник добавлен',
+  'pasteTooltip': 'Вставить',
+  'folderName': 'публичная папка',
+  'fileKind': 'файл',
+
+  'errorTitle': 'Ошибка',
+  'errInvalidLinkTitle': 'Ссылка не распознана',
+  'errInvalidLinkBody':
+      'Поддерживаются публичные ссылки Яндекс Диска (yadi.sk, disk.yandex.ru) и Облака Mail.ru (cloud.mail.ru/public/…).',
+  'errNotFoundTitle': 'Ресурс недоступен',
+  'errNotFoundBody':
+      'Ссылка не найдена: возможно, она отозвана владельцем или истекла.',
+  'errAccessDeniedTitle': 'Доступ запрещён',
+  'errAccessDeniedBody':
+      'Провайдер не разрешает открыть этот ресурс без входа в аккаунт. Dazed не обходит ограничения доступа.',
+  'errPasswordTitle': 'Ссылка защищена паролем',
+  'errPasswordBody':
+      'Штатный способ ввода пароля без входа в аккаунт для этого провайдера недоступен. Откройте ссылку на сайте провайдера.',
+  'errRateLimitedTitle': 'Слишком много запросов',
+  'errRateLimitedBody':
+      'Провайдер ограничил частоту. Попробуйте позже — повтор выполнится автоматически.',
+  'errNetworkTitle': 'Проблема с сетью',
+  'errNetworkBody':
+      'Сеть недоступна или сервис не отвечает. Проверьте соединение и повторите.',
+  'errUnsupportedTitle': 'Не поддерживается',
+  'errUnsupportedBody':
+      'Формат или возможность не поддерживаются этой версией Dazed.',
+  'errProviderChangedTitle': 'Провайдер изменил ответы',
+  'errProviderChangedBody':
+      'Сервис отвечает нестандартно — возможно, изменился интерфейс. Мы уже обрабатываем такие случаи в новых версиях.',
+  'errStorageTitle': 'Проблема с хранилищем',
+  'errStorageBody':
+      'Недостаточно места или хранилище недоступно. Проверьте свободное место в настройках.',
+  'errNoNetworkTitle': 'Нет сети',
+  'errNoNetworkBody':
+      'Для работы с облачными ссылками нужно интернет-соединение.',
+
+  'folderSearchHint': 'Поиск в загруженной папке',
+  'folderSearchScope':
+      'Поиск работает только по уже загруженным элементам папки, а не по всему облаку.',
+  'folderEmpty': 'Папка пуста',
+  'folderEmptyFiltered': 'Ничего не найдено в загруженной части папки',
+  'sortMenu': 'Сортировка',
+  'sortName': 'По имени',
+  'sortDate': 'По дате',
+  'sortSize': 'По размеру',
+  'sortAscending': 'По возрастанию',
+  'listTooltip': 'Список',
+  'gridTooltip': 'Сетка',
+  'loadMore': 'Загрузить ещё',
+  'itemsLoadedCount': 'Загружено элементов',
+  'partialNotice': 'Показана часть папки — используйте «Загрузить ещё»',
+
+  'downloadsEmptyTitle': 'Нет загрузок',
+  'downloadsEmptyBody':
+      'Файлы, скачанные из публичных ссылок, появятся здесь. Хранение локальное, без облака.',
+  'statusQueued': 'В очереди',
+  'statusRunning': 'Загрузка',
+  'statusPaused': 'Пауза',
+  'statusCompleted': 'Готово',
+  'statusFailed': 'Ошибка',
+  'statusCancelled': 'Отменено',
+  'statusWaitingWifi': 'Ожидание Wi-Fi',
+  'pauseTooltip': 'Пауза',
+  'resumeTooltip': 'Продолжить',
+  'cancelTooltip': 'Отменить',
+  'retryTaskTooltip': 'Повторить',
+  'exportTooltip': 'Сохранить в…',
+  'shareTooltip': 'Поделиться',
+  'removeTooltip': 'Убрать из списка',
+  'exportSuccess': 'Файл сохранён в выбранное место',
+  'exportFailed':
+      'Не удалось сохранить: место недоступно или отказано в доступе',
+  'wifiOnlyBanner': 'Загрузки ждут Wi-Fi (включён режим «только Wi-Fi»)',
+  'downloadedFilesTitle': 'Скачанные файлы',
+  'downloadFile': 'Скачать',
+  'openExternally': 'Открыть во внешнем приложении',
+  'externalOpenWarning':
+      'Внешнее приложение получит копию файла. Временные ссылки не передаются.',
+  'speedOf': 'Скорость',
+
+  'playerCodecError': 'Кодек или формат не поддерживается устройством',
+  'playerUrlExpired': 'Временная ссылка истекла — обновляем адрес…',
+  'playerPlay': 'Воспроизвести',
+  'playerPause': 'Пауза',
+  'playerFullscreen': 'Полноэкранный режим',
+  'playerSpeed': 'Скорость',
+  'photoLoadFailed': 'Не удалось загрузить изображение',
+  'videoUnsupported':
+      'Формат видео не поддерживается. Попробуйте открыть во внешнем приложении.',
+
+  'settingsTitle': 'Настройки',
+  'sectionAppearance': 'Внешний вид',
+  'themeLabel': 'Тема',
+  'themeSystem': 'Системная',
+  'themeLight': 'Светлая',
+  'themeDark': 'Тёмная',
+  'languageLabel': 'Язык',
+  'languageSystem': 'Системный',
+  'sectionNetwork': 'Сеть',
+  'wifiOnly': 'Загрузки только по Wi-Fi',
+  'wifiOnlyDesc': 'Мобильный трафик не расходуется: задачи ждут Wi-Fi.',
+  'sectionStorage': 'Хранилище',
+  'cacheLimit': 'Лимит кеша предпросмотров',
+  'cacheLimitDesc': 'Старые превью удаляются автоматически (LRU).',
+  'clearCache': 'Очистить кеш',
+  'cacheCleared': 'Кеш очищен',
+  'cacheSizeLabel': 'Кеш сейчас',
+  'sectionAbout': 'О приложении',
+  'versionLabel': 'Версия',
+  'checkUpdates': 'Проверить обновления',
+  'updatesDesc':
+      'Проверяется последний релиз на GitHub. Установка только с вашего согласия.',
+  'privacyNote':
+      'Без аккаунта, аналитики и телеметрии. Публичные ссылки хранятся только на устройстве и не отправляются никуда, кроме самого провайдера.',
+  'licensesLabel': 'Лицензии',
+
+  'updateAvailableTitle': 'Доступна новая версия',
+  'updateAction': 'Обновить',
+  'updateUpToDate': 'Установлена последняя версия',
+  'updateChecking': 'Проверяем обновления…',
+  'updateFailed':
+      'Не удалось проверить обновления (нет сети или GitHub недоступен)',
+  'updateDownloading': 'Скачиваем обновление…',
+  'updateInstallPermission': 'Нужно разрешение на установку',
+  'updateInstallPermissionDesc':
+      'Android требует явно разрешить установку из Dazed. Это системная настройка для приложения, не вход в аккаунт.',
+  'updateGrantPermission': 'Разрешить',
+  'updateIntegrityFailed':
+      'Проверка целостности обновления не пройдена — установка отменена',
+  'updateNotes': 'Что нового',
+  'updateSize': 'Размер',
+
+  'unitBytes': 'Б',
+  'unitKb': 'КБ',
+  'unitMb': 'МБ',
+  'unitGb': 'ГБ',
+  'unitTb': 'ТБ',
+  'perSecond': '/с',
+};
+
+const Map<String, String> _en = {
+  'appName': 'Dazed',
+  'cancel': 'Cancel',
+  'delete': 'Delete',
+  'save': 'Save',
+  'retry': 'Retry',
+  'close': 'Close',
+  'open': 'Open',
+  'later': 'Later',
+  'ok': 'OK',
+  'loading': 'Loading…',
+  'notNow': 'Not now',
+
+  'libraryTitle': 'Library',
+  'libraryEmptyTitle': 'Add your first public link',
+  'libraryEmptyBody':
+      'Paste a Yandex Disk or Mail.ru Cloud public link, share it to Dazed from any app, or open the link in a browser with Dazed installed. No account required.',
+  'libraryEmptyCta': 'Add link',
+  'addLinkTooltip': 'Add link',
+  'searchSourcesHint': 'Search saved sources',
+  'favoritesSection': 'Favorites',
+  'downloadsTitle': 'Downloads',
+  'settingsTooltip': 'Settings',
+  'deleteSourceTitle': 'Remove source?',
+  'deleteSourceBody':
+      'The link and note will be removed from the library. Already downloaded files stay on the device — remove them separately in Downloads.',
+  'lastOpened': 'Last opened',
+  'neverOpened': 'Never opened',
+  'openProviderPage': 'Open at provider',
+  'providerYandex': 'Yandex Disk',
+  'providerMail': 'Mail.ru Cloud',
+  'tagExperimental': 'experimental',
+
+  'addTitle': 'Add public link',
+  'addUrlHint': 'Public link (https://…)',
+  'addNameHint': 'Name (optional)',
+  'addNoteHint': 'Note (optional)',
+  'addButton': 'Add',
+  'addChecking': 'Checking the link…',
+  'addInvalid':
+      'Does not look like a Yandex Disk or Mail.ru Cloud public link. The link must start with https://',
+  'addAlreadyExists': 'This link is already in the library.',
+  'addExistsTitle': 'Link already added',
+  'addExistsBody':
+      'Duplicates are not created without confirmation. Add another copy?',
+  'addAnyway': 'Add anyway',
+  'addSuccess': 'Source added',
+  'pasteTooltip': 'Paste',
+  'folderName': 'public folder',
+  'fileKind': 'file',
+
+  'errorTitle': 'Error',
+  'errInvalidLinkTitle': 'Link not recognized',
+  'errInvalidLinkBody':
+      'Supported links are Yandex Disk (yadi.sk, disk.yandex.ru) and Mail.ru Cloud (cloud.mail.ru/public/…).',
+  'errNotFoundTitle': 'Resource unavailable',
+  'errNotFoundBody':
+      'The link was not found: it may have been revoked or expired.',
+  'errAccessDeniedTitle': 'Access denied',
+  'errAccessDeniedBody':
+      'The provider does not allow opening this resource without an account. Dazed does not bypass access restrictions.',
+  'errPasswordTitle': 'Password-protected link',
+  'errPasswordBody':
+      'There is no supported way to enter a password without an account for this provider. Open the link on the provider site.',
+  'errRateLimitedTitle': 'Too many requests',
+  'errRateLimitedBody':
+      'The provider limited the request rate. Try later — the retry happens automatically.',
+  'errNetworkTitle': 'Network problem',
+  'errNetworkBody':
+      'Network unavailable or the service does not respond. Check the connection and retry.',
+  'errUnsupportedTitle': 'Unsupported',
+  'errUnsupportedBody':
+      'The format or capability is not supported by this version of Dazed.',
+  'errProviderChangedTitle': 'Provider changed its responses',
+  'errProviderChangedBody':
+      'The service responds in an unexpected way — the interface may have changed. Newer versions handle such cases.',
+  'errStorageTitle': 'Storage problem',
+  'errStorageBody':
+      'Not enough space or storage unavailable. Check free space in settings.',
+  'errNoNetworkTitle': 'No network',
+  'errNoNetworkBody': 'An internet connection is required for cloud links.',
+
+  'folderSearchHint': 'Search in the loaded folder',
+  'folderSearchScope':
+      'Search works only over the folder items already loaded, not the whole cloud.',
+  'folderEmpty': 'Folder is empty',
+  'folderEmptyFiltered': 'Nothing found in the loaded part of the folder',
+  'sortMenu': 'Sort',
+  'sortName': 'By name',
+  'sortDate': 'By date',
+  'sortSize': 'By size',
+  'sortAscending': 'Ascending',
+  'listTooltip': 'List',
+  'gridTooltip': 'Grid',
+  'loadMore': 'Load more',
+  'itemsLoadedCount': 'Items loaded',
+  'partialNotice': 'Showing part of the folder — use “Load more”',
+
+  'downloadsEmptyTitle': 'No downloads',
+  'downloadsEmptyBody':
+      'Files downloaded from public links appear here. Storage is local, no cloud.',
+  'statusQueued': 'Queued',
+  'statusRunning': 'Downloading',
+  'statusPaused': 'Paused',
+  'statusCompleted': 'Done',
+  'statusFailed': 'Failed',
+  'statusCancelled': 'Cancelled',
+  'statusWaitingWifi': 'Waiting for Wi-Fi',
+  'pauseTooltip': 'Pause',
+  'resumeTooltip': 'Resume',
+  'cancelTooltip': 'Cancel',
+  'retryTaskTooltip': 'Retry',
+  'exportTooltip': 'Save to…',
+  'shareTooltip': 'Share',
+  'removeTooltip': 'Remove from list',
+  'exportSuccess': 'File saved to the chosen location',
+  'exportFailed':
+      'Could not save: destination unavailable or permission denied',
+  'wifiOnlyBanner': 'Downloads wait for Wi-Fi (Wi-Fi-only mode is on)',
+  'downloadedFilesTitle': 'Downloaded files',
+  'downloadFile': 'Download',
+  'openExternally': 'Open in external app',
+  'externalOpenWarning':
+      'The external app receives a copy of the file. Temporary links are never shared.',
+  'speedOf': 'Speed',
+
+  'playerCodecError': 'Codec or format is not supported by this device',
+  'playerUrlExpired': 'Temporary link expired — refreshing the address…',
+  'playerPlay': 'Play',
+  'playerPause': 'Pause',
+  'playerFullscreen': 'Fullscreen',
+  'playerSpeed': 'Speed',
+  'photoLoadFailed': 'Could not load the image',
+  'videoUnsupported':
+      'Video format is not supported. Try opening in an external app.',
+
+  'settingsTitle': 'Settings',
+  'sectionAppearance': 'Appearance',
+  'themeLabel': 'Theme',
+  'themeSystem': 'System',
+  'themeLight': 'Light',
+  'themeDark': 'Dark',
+  'languageLabel': 'Language',
+  'languageSystem': 'System',
+  'sectionNetwork': 'Network',
+  'wifiOnly': 'Download over Wi-Fi only',
+  'wifiOnlyDesc': 'Mobile data is not used: tasks wait for Wi-Fi.',
+  'sectionStorage': 'Storage',
+  'cacheLimit': 'Preview cache limit',
+  'cacheLimitDesc': 'Old previews are removed automatically (LRU).',
+  'clearCache': 'Clear cache',
+  'cacheCleared': 'Cache cleared',
+  'cacheSizeLabel': 'Current cache',
+  'sectionAbout': 'About',
+  'versionLabel': 'Version',
+  'checkUpdates': 'Check for updates',
+  'updatesDesc':
+      'Checks the latest GitHub release. Installation only with your consent.',
+  'privacyNote':
+      'No account, analytics or telemetry. Public links are stored on the device only and are sent nowhere except the provider itself.',
+  'licensesLabel': 'Licenses',
+
+  'updateAvailableTitle': 'New version available',
+  'updateAction': 'Update',
+  'updateUpToDate': 'You are on the latest version',
+  'updateChecking': 'Checking for updates…',
+  'updateFailed': 'Could not check updates (no network or GitHub unavailable)',
+  'updateDownloading': 'Downloading the update…',
+  'updateInstallPermission': 'Install permission required',
+  'updateInstallPermissionDesc':
+      'Android requires explicitly allowing installation from Dazed. It is a system setting for the app, not an account login.',
+  'updateGrantPermission': 'Allow',
+  'updateIntegrityFailed':
+      'Update integrity check failed — installation cancelled',
+  'updateNotes': 'What’s new',
+  'updateSize': 'Size',
+
+  'unitBytes': 'B',
+  'unitKb': 'KB',
+  'unitMb': 'MB',
+  'unitGb': 'GB',
+  'unitTb': 'TB',
+  'perSecond': '/s',
+};

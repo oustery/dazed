@@ -1,0 +1,40 @@
+name: dazed
+description: "Dazed — локальная библиотека публичных ссылок Яндекс Диска и Облака Mail.ru: просмотр и скачивание разрешённого контента без аккаунта."
+publish_to: "none"
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.8.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Состояние и DI (раздел 5 плана)
+  flutter_riverpod: ^2.6.1
+  # Маршруты
+  go_router: ^14.6.2
+  # API провайдеров и потоковые загрузки
+  http: ^1.2.2
+  # Встроенный плеер (ExoPlayer/Media3 на Android)
+  video_player: ^2.9.2
+  # Пути приложения
+  path_provider: ^2.1.4
+  # Настройки и сохранённые позиции
+  shared_preferences: ^2.3.3
+  # Fallback «открыть у провайдера»
+  url_launcher: ^6.3.1
+  # Wi-Fi-only для загрузок
+  connectivity_plus: ^6.1.0
+  # SHA-256 для проверки целостности
+  crypto: ^3.0.6
+  # Проверка подписи update manifest (Ed25519, чистый Dart)
+  cryptography: ^2.7.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

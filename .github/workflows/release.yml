@@ -1,0 +1,77 @@
+name: Release
+
+# Сборка и публикация релиза по тегу vX.Y.Z.
+# Требует secrets (environment: release):
+#   KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD — подпись APK
+#   ED25519_PRIVATE_KEY — приватный ключ подписи update manifest (PEM, одна строка base64)
+# Без secrets релиз не публикуется: debug-подпись запрещена политикой проекта.
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+jobs:
+  build-release:
+    name: Build, verify & publish release
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          flutter-version: 3.50.2
+          cache: true
+
+      - name: Check tag matches pubspec version
+        run: tool/check_tag_version.sh "$GITHUB_REF_NAME"
+
+      - name: Restore signing material
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          ED25519_PRIVATE_KEY: ${{ secrets.ED25519_PRIVATE_KEY }}
+        run: tool/prepare_signing.sh
+
+      - name: Build release APKs (split per ABI, arm only)
+        run: flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
+
+      - name: Verify APK signatures, package id, version code, ABI contents
+        run: tool/verify_apks.sh "$GITHUB_REF_NAME"
+
+      - name: Package release artifacts (update.json + manifest signature + checksums)
+        run: tool/package_release.sh "$GITHUB_REF_NAME"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -f dist/release_notes.md
+          # Идемпотентность: если релиз с этим тегом уже существует — не переписывать его assets молча.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists: refusing to overwrite (create a new tag instead)." >&2
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" \
+            --title "Dazed $GITHUB_REF_NAME" \
+            --notes-file dist/release_notes.md \
+            dist/Dazed-*.apk dist/update.json dist/update.json.sig dist/SHA256SUMS

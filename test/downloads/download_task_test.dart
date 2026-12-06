@@ -1,0 +1,81 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:dazed/features/downloads/domain/download_task.dart';
+import 'package:dazed/providers/contract/cloud_provider.dart';
+
+void main() {
+  group('DownloadTask JSON', () {
+    test('roundtrip сохраняет поля', () {
+      final task = DownloadTask(
+        id: 't1',
+        sourceId: 's1',
+        providerName: 'mailCloud',
+        sourceUrl: 'https://cloud.mail.ru/public/oxLS/4ZnDN8UJw',
+        identity: 'oxLS/4ZnDN8UJw/file.bin',
+        fileName: 'file.bin',
+        status: DownloadStatus.running,
+        receivedBytes: 1234,
+        totalBytes: 5678,
+        createdAt: DateTime(2026, 12, 6, 1, 2, 3),
+        resumable: true,
+      );
+
+      final restored = DownloadTask.fromJson(task.toJson());
+      expect(restored.id, 't1');
+      expect(restored.providerName, 'mailCloud');
+      expect(restored.identity, 'oxLS/4ZnDN8UJw/file.bin');
+      expect(restored.receivedBytes, 1234);
+      expect(restored.totalBytes, 5678);
+      expect(restored.resumable, isTrue);
+    });
+
+    test('активные статусы после перезапуска становятся paused', () {
+      // Восстановление после убийства процесса (раздел 7 плана, п. 7):
+      // соединения не выживают — задача честно помечается паузой.
+      for (final status in [
+        DownloadStatus.running,
+        DownloadStatus.queued,
+        DownloadStatus.waitingWifi,
+      ]) {
+        final task = DownloadTask(
+          id: 't',
+          sourceId: 's',
+          providerName: 'yandexDisk',
+          sourceUrl: 'https://disk.yandex.ru/d/x',
+          identity: '',
+          fileName: 'f',
+          status: status,
+          receivedBytes: 10,
+        );
+        final restored = DownloadTask.fromJson(task.toJson());
+        expect(restored.status, DownloadStatus.paused);
+      }
+    });
+
+    test('завершённые статусы сохраняются', () {
+      final task = DownloadTask(
+        id: 't',
+        sourceId: 's',
+        providerName: 'yandexDisk',
+        sourceUrl: 'x',
+        identity: '',
+        fileName: 'f',
+        status: DownloadStatus.completed,
+        receivedBytes: 1,
+      );
+      expect(
+        DownloadTask.fromJson(task.toJson()).status,
+        DownloadStatus.completed,
+      );
+    });
+  });
+
+  group('сортировка папки (клиентская)', () {
+    // Компаратор приватный — проверяем поведение через интеграцию ниже
+    // при появлении публичного фасада; здесь фиксируем контракт sort.
+    test('FolderSort значения уникальны', () {
+      final sorts = FolderSortField.values.toSet();
+      expect(sorts.length, 3);
+      expect(FolderSortDirection.values.toSet().length, 2);
+    });
+  });
+}

@@ -1,0 +1,231 @@
+import 'dart:convert';
+
+import '../../core/errors/app_error.dart';
+import '../../core/network/app_http.dart';
+import '../../core/security/url_guard.dart';
+import '../contract/cloud_provider.dart';
+
+/// Публичные ресурсы Яндекс Диска без OAuth.
+///
+/// Endpoint'ы (официально документированы, авторизация не требуется):
+///   GET https://cloud-api.yandex.net/v1/disk/public/resources?public_key=…
+///   GET https://cloud-api.yandex.net/v1/disk/public/resources/download
+/// Проверено по документации провайдера и живому endpoint'у (раздел 2 плана).
+class YandexDiskProvider implements CloudProvider {
+  YandexDiskProvider({AppHttpClient? httpClient}) : _http = httpClient;
+  final AppHttpClient? _http;
+
+  AppHttpClient get http => _http ?? _default;
+  static final AppHttpClient _default = AppHttpClient();
+
+  static const String _apiBase = 'https://cloud-api.yandex.net';
+
+  @override
+  ProviderId get id => ProviderId.yandexDisk;
+
+  @override
+  String get displayName => 'yandex';
+
+  @override
+  ProviderCapabilities get capabilities => const ProviderCapabilities(
+    pagination: true,
+    serverSort: true,
+    previews: true,
+    streaming: true,
+    passwordLinks: false,
+    folderDownload: true,
+    experimental: false,
+  );
+
+  @override
+  bool canHandle(LinkTarget target) => target.provider == ProviderId.yandexDisk;
+
+  Map<String, String> _jsonHeaders() => const {'Accept': 'application/json'};
+
+  @override
+  Future<ResolvedLink> resolve(LinkTarget target) async {
+    final uri = Uri.parse('$_apiBase/v1/disk/public/resources').replace(
+      queryParameters: {
+        'public_key': target.publicId,
+        'preview_size': 'M',
+        'preview_crop': 'true',
+      },
+    );
+
+    final resp = await retryWithBackoff(
+      () => http.get(uri, headers: _jsonHeaders()),
+    );
+    final body = resp.bodyText;
+    if (resp.status != 200) {
+      throw mapProviderError(
+        status: resp.status,
+        body: body,
+        looksLikePassword: _looksLikePassword,
+        detail: 'resolve',
+      );
+    }
+
+    Map<String, dynamic> json;
+    try {
+      json = jsonDecode(body) as Map<String, dynamic>;
+    } on FormatException {
+      throw const ProviderChangedError('resolve-not-json');
+    }
+
+    final type = json['type'] as String?;
+    final name = (json['name'] as String?) ?? target.publicId;
+    if (type == null) {
+      throw const ProviderChangedError('resolve-no-type');
+    }
+    return ResolvedLink(
+      providerId: id,
+      displayName: name,
+      target: target,
+      isRootFile: type == 'file',
+    );
+  }
+
+  @override
+  Future<FolderPage> listFolder(
+    ResolvedLink link, {
+    String? itemIdentity,
+    int offset = 0,
+    int limit = 50,
+    FolderSort? sort,
+  }) async {
+    final params = <String, String>{
+      'public_key': link.target.publicId,
+      'offset': '$offset',
+      'limit': '$limit',
+      'preview_size': 'M',
+      'preview_crop': 'true',
+    };
+    // Для корневого файла path отсутствует (раздел 12 плана, п. 0.2: у
+    // одиночного публичного файла path='/').
+    if (itemIdentity != null &&
+        itemIdentity.isNotEmpty &&
+        itemIdentity != '/') {
+      params['path'] = itemIdentity;
+    }
+    if (sort != null) {
+      params['sort'] = _yandexSort(sort);
+    }
+
+    final uri = Uri.parse(
+      '$_apiBase/v1/disk/public/resources',
+    ).replace(queryParameters: params);
+    final resp = await retryWithBackoff(
+      () => http.get(uri, headers: _jsonHeaders()),
+    );
+    final body = resp.bodyText;
+    if (resp.status != 200) {
+      throw mapProviderError(
+        status: resp.status,
+        body: body,
+        looksLikePassword: _looksLikePassword,
+        detail: 'list',
+      );
+    }
+
+    Map<String, dynamic> json;
+    try {
+      json = jsonDecode(body) as Map<String, dynamic>;
+    } on FormatException {
+      throw const ProviderChangedError('list-not-json');
+    }
+    if (json['type'] == 'file') {
+      // Запросили листинг, а это одиночный файл — пустая страница.
+      return FolderPage(items: const [], hasMore: false, nextOffset: offset);
+    }
+    final embedded = json['_embedded'];
+    if (embedded is! Map<String, dynamic>) {
+      throw const ProviderChangedError('list-no-embedded');
+    }
+    final items = embedded['items'];
+    if (items is! List) {
+      throw const ProviderChangedError('list-no-items');
+    }
+    final total = embedded['total'];
+    final parsed = items
+        .whereType<Map<String, dynamic>>()
+        .map(_parseItem)
+        .toList(growable: false);
+    final nextOffset = offset + parsed.length;
+    return FolderPage(
+      items: parsed,
+      hasMore: total is int ? nextOffset < total : parsed.length == limit,
+      nextOffset: nextOffset,
+      total: total is int ? total : null,
+    );
+  }
+
+  CloudItem _parseItem(Map<String, dynamic> json) {
+    final type = json['type'] as String? ?? 'file';
+    final isFolder = type == 'dir';
+    final path = json['path'] as String? ?? '';
+    final size = json['size'];
+    final modified = json['modified'];
+    return CloudItem(
+      name: json['name'] as String? ?? '—',
+      isFolder: isFolder,
+      identity: path,
+      size: size is int ? size : (size is num ? size.toInt() : null),
+      modified: modified is String ? DateTime.tryParse(modified) : null,
+      mimeType: json['mime_type'] as String?,
+      previewUrl: json['preview'] as String?,
+      canDownload: true,
+    );
+  }
+
+  @override
+  Future<String> resolveDownloadUrl(
+    ResolvedLink link, {
+    String? identity,
+  }) async {
+    final params = <String, String>{'public_key': link.target.publicId};
+    if (identity != null && identity.isNotEmpty && identity != '/') {
+      params['path'] = identity;
+    }
+    final uri = Uri.parse(
+      '$_apiBase/v1/disk/public/resources/download',
+    ).replace(queryParameters: params);
+    final resp = await retryWithBackoff(
+      () => http.get(uri, headers: _jsonHeaders()),
+    );
+    final body = resp.bodyText;
+    if (resp.status != 200) {
+      throw mapProviderError(
+        status: resp.status,
+        body: body,
+        looksLikePassword: _looksLikePassword,
+        detail: 'download',
+      );
+    }
+    Map<String, dynamic> json;
+    try {
+      json = jsonDecode(body) as Map<String, dynamic>;
+    } on FormatException {
+      throw const ProviderChangedError('download-not-json');
+    }
+    final href = json['href'] as String?;
+    if (href == null || href.isEmpty) {
+      throw const ProviderChangedError('download-no-href');
+    }
+    return href;
+  }
+
+  static bool _looksLikePassword(String body) =>
+      body.contains('password') || body.contains('Password');
+
+  static String _yandexSort(FolderSort sort) {
+    final field = switch (sort.field) {
+      FolderSortField.name => 'name',
+      FolderSortField.date => 'modified',
+      FolderSortField.size => 'size',
+    };
+    return sort.direction == FolderSortDirection.ascending ? field : '-$field';
+  }
+
+  @override
+  Map<String, String> downloadHeaders() => const {};
+}
