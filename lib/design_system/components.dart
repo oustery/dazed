@@ -2,7 +2,23 @@ import 'package:flutter/material.dart';
 
 import 'tokens.dart';
 
+/// Иконка ошибки по коду — ErrorBanner не должен рисовать облако для
+/// ошибки диска (скриншоты v0.1.1). Неизвестный код — общий значок.
+IconData errorIconByCode(String code) => switch (code) {
+  'invalidLink' => Icons.link_off_outlined,
+  'notFound' => Icons.search_off_outlined,
+  'accessDenied' => Icons.block_outlined,
+  'passwordRequired' => Icons.lock_outlined,
+  'rateLimited' => Icons.hourglass_top_outlined,
+  'network' => Icons.wifi_off_outlined,
+  'unsupported' => Icons.not_interested_outlined,
+  'providerChanged' => Icons.sync_problem_outlined,
+  'storage' => Icons.sd_card_alert_outlined,
+  _ => Icons.error_outline,
+};
+
 /// Пустое состояние с инструкцией и CTA (экран «Библиотека»).
+/// Вход с коротким появлением — экран не «моргает» готовым контентом.
 class EmptyState extends StatelessWidget {
   const EmptyState({
     super.key,
@@ -25,37 +41,57 @@ class EmptyState extends StatelessWidget {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(Ds.s32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 56,
-              color: theme.colorScheme.primary.withValues(alpha: 0.7),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: Ds.animSlow,
+          curve: Ds.easeOut,
+          builder: (context, t, child) => Opacity(
+            opacity: t,
+            child: Transform.translate(
+              offset: Offset(0, (1 - t) * Ds.s16),
+              child: child,
             ),
-            const SizedBox(height: Ds.s16),
-            Text(
-              title,
-              style: theme.textTheme.titleMedium,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: Ds.s8),
-            Text(
-              body,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Круг primaryContainer вокруг иконки — M3-паттерн «иллюстрация».
+              Container(
+                width: 88,
+                height: 88,
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primary.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: Icon(icon, size: 40, color: theme.colorScheme.primary),
               ),
-              textAlign: TextAlign.center,
-            ),
-            if (actionLabel != null) ...[
-              const SizedBox(height: Ds.s24),
-              FilledButton.icon(
-                onPressed: onAction,
-                icon: const Icon(Icons.add_link_outlined),
-                label: Text(actionLabel!),
+              const SizedBox(height: Ds.s16),
+              Text(
+                title,
+                style: theme.textTheme.titleMedium,
+                textAlign: TextAlign.center,
               ),
+              if (body.isNotEmpty) ...[
+                const SizedBox(height: Ds.s8),
+                Text(
+                  body,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+              if (actionLabel != null) ...[
+                const SizedBox(height: Ds.s24),
+                FilledButton.icon(
+                  onPressed: onAction,
+                  icon: const Icon(Icons.add_link_outlined),
+                  label: Text(actionLabel!),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -69,6 +105,7 @@ class ErrorBanner extends StatelessWidget {
     super.key,
     required this.title,
     required this.message,
+    this.icon,
     this.onRetry,
     this.retryLabel,
     this.onSecondary,
@@ -78,6 +115,9 @@ class ErrorBanner extends StatelessWidget {
 
   final String title;
   final String message;
+
+  /// Значок по типу ошибки; null — общий error_outline.
+  final IconData? icon;
   final VoidCallback? onRetry;
   final String? retryLabel;
   final VoidCallback? onSecondary;
@@ -100,7 +140,7 @@ class ErrorBanner extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(Icons.cloud_off_outlined, color: theme.colorScheme.error),
+              Icon(icon ?? Icons.error_outline, color: theme.colorScheme.error),
               const SizedBox(width: Ds.s8),
               Expanded(child: Text(title, style: theme.textTheme.titleSmall)),
             ],
@@ -138,7 +178,59 @@ class ErrorBanner extends StatelessWidget {
   }
 }
 
-/// Скелетон строки списка при загрузке.
+/// Пульсирующий прямоугольник скелетона.
+class _PulsingBox extends StatefulWidget {
+  const _PulsingBox({
+    required this.width,
+    required this.height,
+    required this.radius,
+    required this.color,
+  });
+
+  final double? width;
+  final double height;
+  final double radius;
+  final Color color;
+
+  @override
+  State<_PulsingBox> createState() => _PulsingBoxState();
+}
+
+class _PulsingBoxState extends State<_PulsingBox>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final opacity =
+            0.55 + 0.45 * Curves.easeInOut.transform(_controller.value);
+        return Container(
+          width: widget.width,
+          height: widget.height,
+          decoration: BoxDecoration(
+            color: widget.color.withValues(alpha: opacity),
+            borderRadius: BorderRadius.circular(widget.radius),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Скелетон строки списка при загрузке: мягкая пульсация вместо статичных
+/// серых блоков — видно, что приложение живо (M3 motion guidance).
 class SkeletonTile extends StatelessWidget {
   const SkeletonTile({super.key, this.leading = true});
 
@@ -151,17 +243,16 @@ class SkeletonTile extends StatelessWidget {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: Ds.s16),
       leading: leading
-          ? Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: BorderRadius.circular(Ds.r8),
-              ),
-            )
+          ? _PulsingBox(width: 40, height: 40, radius: Ds.r8, color: color)
           : null,
-      title: Container(height: 14, width: 180, color: color),
-      subtitle: Container(height: 10, width: 100, color: color),
+      title: Align(
+        alignment: Alignment.centerLeft,
+        child: _PulsingBox(width: 180, height: 14, radius: Ds.r8, color: color),
+      ),
+      subtitle: Align(
+        alignment: Alignment.centerLeft,
+        child: _PulsingBox(width: 100, height: 10, radius: Ds.r8, color: color),
+      ),
     );
   }
 }

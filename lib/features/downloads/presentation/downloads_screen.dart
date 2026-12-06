@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/media/media_type.dart';
 import '../../../core/util/file_size.dart';
 import '../../../design_system/components.dart';
+import '../../../core/errors/app_error.dart';
 import '../../../l10n/strings.dart';
 import '../../settings/application/settings_controller.dart';
 import '../application/downloads_controller.dart';
@@ -12,11 +13,35 @@ import '../domain/download_task.dart';
 
 /// Экран «Загрузки»: активные/завершённые/ошибки, скорость и прогресс,
 /// действия очереди, экспорт и доступность файла после экспорта.
-class DownloadsScreen extends ConsumerWidget {
+class DownloadsScreen extends ConsumerStatefulWidget {
   const DownloadsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DownloadsScreen> createState() => _DownloadsScreenState();
+}
+
+/// Фильтры очереди (M3 FilterChip): группа статусов в каждой ячейке.
+enum _TasksFilter { all, active, done, failed }
+
+class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
+  _TasksFilter _filter = _TasksFilter.all;
+
+  bool _matches(_TasksFilter f, DownloadStatus status) => switch (f) {
+    _TasksFilter.all => true,
+    _TasksFilter.active => switch (status) {
+      DownloadStatus.queued ||
+      DownloadStatus.waitingWifi ||
+      DownloadStatus.running ||
+      DownloadStatus.paused => true,
+      _ => false,
+    },
+    _TasksFilter.done => status == DownloadStatus.completed,
+    _TasksFilter.failed =>
+      status == DownloadStatus.failed || status == DownloadStatus.cancelled,
+  };
+
+  @override
+  Widget build(BuildContext context) {
     final s = ref.watch(stringsProvider);
     final settings = ref.watch(settingsControllerProvider);
     final downloads = ref.watch(downloadsControllerProvider);
@@ -24,13 +49,27 @@ class DownloadsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: Text(s.downloadsTitle)),
       body: downloads.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => ErrorBanner(
-          title: s.errorTitle,
-          message: s.errStorageBody,
-          onRetry: () => ref.invalidate(downloadsControllerProvider),
-          retryLabel: s.retry,
+        loading: () => ListView(
+          children: const [
+            SkeletonTile(),
+            SkeletonTile(),
+            SkeletonTile(),
+            SkeletonTile(),
+            SkeletonTile(),
+          ],
         ),
+        error: (e, _) {
+          // Текст и значок по фактическому коду ошибки (не «хранилище»).
+          final code = e is AppError ? e.code : 'generic';
+          final (errTitle, errBody) = errorMessageByCode(code, s);
+          return ErrorBanner(
+            title: errTitle,
+            message: errBody,
+            icon: errorIconByCode(code),
+            onRetry: () => ref.invalidate(downloadsControllerProvider),
+            retryLabel: s.retry,
+          );
+        },
         data: (state) {
           if (state.tasks.isEmpty) {
             return EmptyState(
@@ -39,6 +78,9 @@ class DownloadsScreen extends ConsumerWidget {
               body: s.downloadsEmptyBody,
             );
           }
+          final filtered = state.tasks
+              .where((t) => _matches(_filter, t.status))
+              .toList(growable: false);
           final waiting = state.tasks.any(
             (t) => t.status == DownloadStatus.waitingWifi,
           );
@@ -58,13 +100,52 @@ class DownloadsScreen extends ConsumerWidget {
                     ),
                   ],
                 ),
-              Expanded(
-                child: ListView.builder(
-                  padding: const EdgeInsets.only(bottom: 24, top: 4),
-                  itemCount: state.tasks.length,
-                  itemBuilder: (context, index) =>
-                      _TaskTile(task: state.tasks[index]),
+              // Фильтры-чипы M3 с количеством задач в группе.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  clipBehavior: Clip.none,
+                  child: Row(
+                    children: [
+                      for (final f in _TasksFilter.values)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: FilterChip(
+                            selected: _filter == f,
+                            showCheckmark: false,
+                            label: Text(switch (f) {
+                              _TasksFilter.all => s.filterAll,
+                              _TasksFilter.active => s.filterActive,
+                              _TasksFilter.done => s.filterDone,
+                              _TasksFilter.failed => s.filterFailed,
+                            }),
+                            avatar: Icon(switch (f) {
+                              _TasksFilter.all => Icons.list_outlined,
+                              _TasksFilter.active => Icons.download_outlined,
+                              _TasksFilter.done => Icons.check_circle_outline,
+                              _TasksFilter.failed => Icons.error_outline,
+                            }, size: 18),
+                            onSelected: (_) => setState(() => _filter = f),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
+              ),
+              Expanded(
+                child: filtered.isEmpty
+                    ? EmptyState(
+                        icon: Icons.filter_list_off,
+                        title: s.folderEmptyFiltered,
+                        body: '',
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.only(bottom: 24, top: 4),
+                        itemCount: filtered.length,
+                        itemBuilder: (context, index) =>
+                            _TaskTile(task: filtered[index]),
+                      ),
               ),
             ],
           );

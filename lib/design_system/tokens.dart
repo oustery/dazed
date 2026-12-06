@@ -32,7 +32,12 @@ abstract final class Ds {
   // Минимальная зона нажатия (доступность)
   static const double minTouchTarget = 48;
 
-  // Длительность анимаций 150–250 мс
+  // Длительность анимаций 150–250 мс (скелетоны/вход — до 350 мс)
   static const Duration animFast = Duration(milliseconds: 150);
   static const Duration animNormal = Duration(milliseconds: 250);
+  static const Duration animSlow = Duration(milliseconds: 350);
+
+  // Кривые Material 3: emphasized-in-out для перемещений, ease-out для входа.
+  static const Curve emphasized = Cubic(0.2, 0, 0, 1);
+  static const Curve easeOut = Cubic(0.05, 0.7, 0.1, 1);
 }

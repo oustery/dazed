@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/errors/app_error.dart';
 import '../../../core/security/url_guard.dart';
 import '../../../design_system/components.dart';
+import '../../../design_system/tokens.dart';
 import '../../../l10n/strings.dart';
 import '../../settings/application/settings_controller.dart';
 import '../../updates/presentation/update_flow.dart';
@@ -70,7 +71,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         label: Text(s.libraryEmptyCta),
       ),
       body: library.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => ListView(
+          children: const [
+            SkeletonTile(),
+            SkeletonTile(),
+            SkeletonTile(),
+            SkeletonTile(),
+            SkeletonTile(),
+            SkeletonTile(),
+          ],
+        ),
         error: (e, _) {
           // Текст по фактическому коду ошибки: раньше любая ошибка
           // показывалась как «Недостаточно места» (скриншоты v0.1.1).
@@ -79,6 +89,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           return ErrorBanner(
             title: errTitle,
             message: errBody,
+            icon: errorIconByCode(code),
             onRetry: () => ref.invalidate(libraryControllerProvider),
             retryLabel: s.retry,
           );
@@ -112,6 +123,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     hintText: s.searchSourcesHint,
                     prefixIcon: const Icon(Icons.search_outlined),
                     isDense: true,
+                    suffixIcon: _query.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: s.clearSearchTooltip,
+                            icon: const Icon(Icons.close_outlined),
+                            onPressed: () => setState(() => _query = ''),
+                          ),
                   ),
                   onChanged: (v) =>
                       setState(() => _query = v.toLowerCase().trim()),
@@ -156,8 +174,7 @@ class _SourceCard extends ConsumerWidget {
 
     final lastOpened = source.lastOpenedAt == null
         ? s.neverOpened
-        : '${s.lastOpened}: '
-              '${source.lastOpenedAt!.toLocal().toString().substring(0, 16)}';
+        : '${s.lastOpened}: ${s.fmtDateTime(source.lastOpenedAt!.toLocal())}';
 
     return Card(
       child: InkWell(
@@ -230,13 +247,23 @@ class _SourceCard extends ConsumerWidget {
               children: [
                 IconButton(
                   tooltip: s.favoritesSection,
-                  icon: Icon(
-                    source.favorite
-                        ? Icons.star_rounded
-                        : Icons.star_outline_rounded,
-                    color: source.favorite
-                        ? theme.colorScheme.primary
-                        : theme.colorScheme.outline,
+                  icon: AnimatedSwitcher(
+                    duration: Ds.animFast,
+                    transitionBuilder: (child, anim) => ScaleTransition(
+                      scale: Tween<double>(begin: 0.6, end: 1.0).animate(
+                        CurvedAnimation(parent: anim, curve: Ds.easeOut),
+                      ),
+                      child: FadeTransition(opacity: anim, child: child),
+                    ),
+                    child: Icon(
+                      source.favorite
+                          ? Icons.star_rounded
+                          : Icons.star_outline_rounded,
+                      key: ValueKey(source.favorite),
+                      color: source.favorite
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.outline,
+                    ),
                   ),
                   onPressed: () => ref
                       .read(libraryControllerProvider.notifier)

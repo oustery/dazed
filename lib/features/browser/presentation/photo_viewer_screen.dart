@@ -1,7 +1,7 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -9,14 +9,15 @@ import '../../../core/errors/app_error.dart';
 import '../../../core/network/app_http.dart';
 import '../../../design_system/tokens.dart';
 import '../../../l10n/strings.dart';
-import '../../settings/application/settings_controller.dart';
 import '../../../providers/contract/cloud_provider.dart';
 import '../../downloads/application/downloads_controller.dart';
 import '../../library/application/library_controller.dart';
+import '../../settings/application/settings_controller.dart';
 
-/// Просмотр фото: минимум хрома, InteractiveViewer, повтор после ошибки.
-/// Медиа не перезапускается при обычной смене экрана: байты держатся в
-/// состоянии экрана.
+/// Просмотр фото: чёрный фон без хрома, оверлей-панель с плавным скрытием,
+/// двойной тап — зум 2,5× в точку касания, повтор после ошибки. Медиа не
+/// перезапускается при обычной смене экрана: байты держатся в состоянии
+/// экрана.
 class PhotoViewerScreen extends ConsumerStatefulWidget {
   const PhotoViewerScreen({
     super.key,
@@ -31,12 +32,21 @@ class PhotoViewerScreen extends ConsumerStatefulWidget {
   ConsumerState<PhotoViewerScreen> createState() => _PhotoViewerScreenState();
 }
 
-class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
+class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen>
+    with TickerProviderStateMixin {
   CloudItem? _item;
   bool _loading = false;
   Uint8List? _bytes;
   String? _errorCode;
   bool _chromeHidden = false;
+
+  final TransformationController _transform = TransformationController();
+  late final AnimationController _zoomCtrl =
+      AnimationController(vsync: this, duration: Ds.animFast)..addListener(() {
+        final anim = _zoomAnim;
+        if (anim != null) _transform.value = anim.value;
+      });
+  Animation<Matrix4>? _zoomAnim;
 
   @override
   void initState() {
@@ -50,6 +60,13 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
       _errorCode = 'invalidLink';
     }
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _zoomCtrl.dispose();
+    _transform.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -93,6 +110,7 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
             _bytes = resp.bodyBytes;
             _loading = false;
           });
+          _transform.value = Matrix4.identity();
         } else {
           throw errorFromHttpStatus(resp.status);
         }
@@ -114,40 +132,105 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
     }
   }
 
+  void _toggleChrome() => setState(() => _chromeHidden = !_chromeHidden);
+
+  /// Двойной тап: зум 2,5× с центром в точке касания (стандарт медиа-вьюверов).
+  void _handleDoubleTap(TapDownDetails d) {
+    final current = _transform.value.getMaxScaleOnAxis();
+    final Matrix4 end;
+    if (current > 1.5) {
+      end = Matrix4.identity();
+    } else {
+      // При масштабе s центр в точке p: translate(-(s-1)·p), затем scale(s).
+      end = Matrix4.identity()
+        ..translate(-d.localPosition.dx * 1.5, -d.localPosition.dy * 1.5)
+        ..scale(2.5);
+    }
+    _zoomAnim = Matrix4Tween(
+      begin: _transform.value,
+      end: end,
+    ).animate(CurvedAnimation(parent: _zoomCtrl, curve: Ds.easeOut));
+    _zoomCtrl.forward(from: 0);
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(stringsProvider);
-    final theme = Theme.of(context);
 
-    return Scaffold(
-      backgroundColor: theme.colorScheme.surface,
-      appBar: _chromeHidden
-          ? null
-          : AppBar(
-              title: Text(
-                _item?.name ?? '',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+    // Светлые системные значки на чёрном фоне просмотрщика.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _toggleChrome,
+                child: Center(child: _buildContent(s)),
               ),
-              actions: [
-                if (_item != null)
-                  IconButton(
-                    tooltip: s.downloadFile,
-                    icon: const Icon(Icons.download_outlined),
-                    onPressed: _download,
-                  ),
-              ],
             ),
-      body: GestureDetector(
-        onTap: () => setState(() => _chromeHidden = !_chromeHidden),
-        child: Center(child: _buildContent(context, s, theme)),
+            Positioned(left: 0, right: 0, top: 0, child: _topBar(s)),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildContent(BuildContext context, Strings s, ThemeData theme) {
+  /// Верхняя панель-оверлей: плавный уход вместе с хромом, как в системном
+  /// просмотрщике; раньше панель исчезала мгновенно.
+  Widget _topBar(Strings s) {
+    return AnimatedSlide(
+      duration: Ds.animNormal,
+      curve: Ds.emphasized,
+      offset: _chromeHidden ? const Offset(0, -1.4) : Offset.zero,
+      child: AnimatedOpacity(
+        duration: Ds.animFast,
+        opacity: _chromeHidden ? 0 : 1,
+        child: IgnorePointer(
+          ignoring: _chromeHidden,
+          child: SafeArea(
+            child: Container(
+              color: Colors.black.withValues(alpha: 0.45),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Row(
+                children: [
+                  IconButton(
+                    tooltip: MaterialLocalizations.of(
+                      context,
+                    ).backButtonTooltip,
+                    color: Colors.white,
+                    icon: const Icon(Icons.arrow_back_outlined),
+                    onPressed: () => Navigator.of(context).maybePop(),
+                  ),
+                  Expanded(
+                    child: Text(
+                      _item?.name ?? '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                  ),
+                  if (_item != null)
+                    IconButton(
+                      tooltip: s.downloadFile,
+                      color: Colors.white,
+                      icon: const Icon(Icons.download_outlined),
+                      onPressed: _download,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildContent(Strings s) {
     if (_loading) {
-      return const CircularProgressIndicator();
+      return const CircularProgressIndicator(color: Colors.white);
     }
     if (_errorCode != null) {
       return Column(
@@ -157,7 +240,7 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
           const SizedBox(height: Ds.s12),
           Text(
             s.photoLoadFailed,
-            style: theme.textTheme.titleSmall,
+            style: const TextStyle(color: Colors.white),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: Ds.s16),
@@ -172,12 +255,23 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
     final bytes = _bytes;
     if (bytes == null) return const SizedBox.shrink();
 
-    return InteractiveViewer(
-      maxScale: 5,
-      child: Image.memory(
-        bytes,
-        fit: BoxFit.contain,
-        errorBuilder: (_, _, _) => Text(s.photoLoadFailed),
+    // Плавное появление кадра + зум по двойному тапу внутри вьювера
+    // (координаты касания — координаты содержимого).
+    return AnimatedSwitcher(
+      duration: Ds.animNormal,
+      child: InteractiveViewer(
+        key: const ValueKey('photo'),
+        transformationController: _transform,
+        maxScale: 5,
+        child: GestureDetector(
+          onDoubleTapDown: _handleDoubleTap,
+          onDoubleTap: () {},
+          child: Image.memory(
+            bytes,
+            fit: BoxFit.contain,
+            errorBuilder: (_, _, _) => Text(s.photoLoadFailed),
+          ),
+        ),
       ),
     );
   }

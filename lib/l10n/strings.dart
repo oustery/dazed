@@ -5,12 +5,16 @@ library;
 enum AppLanguage { system, russian, english }
 
 class Strings {
-  const Strings._(this._values);
+  const Strings._(this._values, {required this.isEn});
 
   final Map<String, String> _values;
 
-  static const Strings ru = Strings._(_ru);
-  static const Strings en = Strings._(_en);
+  /// Нужен для локализованного форматирования дат и множественных чисел
+  /// (fmtDateTime, filesCount) без зависимости от intl.
+  final bool isEn;
+
+  static const Strings ru = Strings._(_ru, isEn: false);
+  static const Strings en = Strings._(_en, isEn: true);
 
   static Strings resolve(AppLanguage language, {String? systemLocaleCode}) {
     switch (language) {
@@ -171,6 +175,12 @@ class Strings {
   String get clearCacheDesc => get('clearCacheDesc');
   String get autoUpdateTitle => get('autoUpdateTitle');
   String get errGenericBody => get('errGenericBody');
+  String get filterAll => get('filterAll');
+  String get filterActive => get('filterActive');
+  String get filterDone => get('filterDone');
+  String get filterFailed => get('filterFailed');
+  String get clearSearchTooltip => get('clearSearchTooltip');
+  String get snackbarOpen => get('snackbarOpen');
   String get sectionAbout => get('sectionAbout');
   String get versionLabel => get('versionLabel');
   String get checkUpdates => get('checkUpdates');
@@ -199,6 +209,57 @@ class Strings {
   String get unitGb => get('unitGb');
   String get unitTb => get('unitTb');
   String get perSecondSuffix => get('perSecond');
+  static const List<String> _monthsRu = [
+    'янв',
+    'фев',
+    'мар',
+    'апр',
+    'мая',
+    'июн',
+    'июл',
+    'авг',
+    'сен',
+    'окт',
+    'ноя',
+    'дек',
+  ];
+  static const List<String> _monthsEn = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
+  /// «6 дек 2025, 13:47» — человекочитаемая дата вместо сырого substring.
+  String fmtDateTime(DateTime d) {
+    final month = isEn ? _monthsEn[d.month - 1] : _monthsRu[d.month - 1];
+    final hh = d.hour.toString().padLeft(2, '0');
+    final mm = d.minute.toString().padLeft(2, '0');
+    return isEn
+        ? '$month ${d.day}, ${d.year}, $hh:$mm'
+        : '${d.day} $month ${d.year}, $hh:$mm';
+  }
+
+  /// «1 файл / 2 файла / 5 файлов» — русские правила множественного числа.
+  String filesCount(int n) {
+    if (isEn) return '$n ${n == 1 ? 'file' : 'files'}';
+    final mod10 = n % 10;
+    final mod100 = n % 100;
+    final word = (mod10 == 1 && mod100 != 11)
+        ? 'файл'
+        : (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14))
+        ? 'файла'
+        : 'файлов';
+    return '$n $word';
+  }
 }
 
 const Map<String, String> _ru = {
@@ -357,6 +418,12 @@ const Map<String, String> _ru = {
   'cacheCleared': 'Кеш очищен',
   'cacheSizeLabel': 'Кеш сейчас',
   'clearCacheDesc': 'Размер кеша — справа. Нажмите, чтобы очистить.',
+  'filterAll': 'Все',
+  'filterActive': 'Активные',
+  'filterDone': 'Готовые',
+  'filterFailed': 'С ошибками',
+  'clearSearchTooltip': 'Очистить поиск',
+  'snackbarOpen': 'Открыть',
   'sectionAbout': 'О приложении',
   'versionLabel': 'Версия',
   'checkUpdates': 'Проверить обновления',
@@ -546,6 +613,12 @@ const Map<String, String> _en = {
   'cacheCleared': 'Cache cleared',
   'cacheSizeLabel': 'Current cache',
   'clearCacheDesc': 'Cache size is on the right. Tap to clear.',
+  'filterAll': 'All',
+  'filterActive': 'Active',
+  'filterDone': 'Done',
+  'filterFailed': 'Failed',
+  'clearSearchTooltip': 'Clear search',
+  'snackbarOpen': 'Open',
   'sectionAbout': 'About',
   'versionLabel': 'Version',
   'checkUpdates': 'Check for updates',

@@ -10,15 +10,19 @@ import 'package:video_player/video_player.dart';
 import '../../../core/errors/app_error.dart';
 import '../../../design_system/tokens.dart';
 import '../../../l10n/strings.dart';
-import '../../settings/application/settings_controller.dart';
 import '../../../providers/contract/cloud_provider.dart';
 import '../../downloads/application/downloads_controller.dart';
 import '../../library/application/library_controller.dart';
+import '../../settings/application/settings_controller.dart';
 import '../application/position_store.dart';
 
 /// Встроенный видеоплеер: пауза, seek, скорость, полноэкранный режим,
 /// сохранение позиции локально, явные ошибки кодека/сети, обновление
 /// истёкшего URL с безопасным восстановлением позиции (раздел 3 и 6 плана).
+///
+/// Хром — оверлей-панели с плавным появлением/скрытием и авто-скрытием
+/// через 4 с при воспроизведении (стандарт мобильных плееров); раньше
+/// панели исчезали мгновенно и висели постоянно.
 class VideoPlayerScreen extends ConsumerStatefulWidget {
   const VideoPlayerScreen({
     super.key,
@@ -41,6 +45,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
   bool _showChrome = true;
   double _speed = 1.0;
   Timer? _positionSaveTimer;
+  Timer? _chromeTimer;
   int _urlAttempts = 0;
 
   @override
@@ -114,6 +119,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
         _initializing = false;
         _urlAttempts = 0;
       });
+      _armChromeTimer();
 
       controller.addListener(_onPlayerUpdate);
       _positionSaveTimer?.cancel();
@@ -160,9 +166,28 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
     await ref.read(playbackPositionStoreProvider).save(_positionKey, position);
   }
 
+  // ===== Хром: показ/скрытие с авто-таймером =====
+
+  void _toggleChrome() {
+    setState(() => _showChrome = !_showChrome);
+    if (_showChrome) _armChromeTimer();
+  }
+
+  void _armChromeTimer() {
+    _chromeTimer?.cancel();
+    final playing = _controller?.value.isPlaying ?? false;
+    if (!playing) return; // на паузе панели не прячутся
+    _chromeTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted && (_controller?.value.isPlaying ?? false)) {
+        setState(() => _showChrome = false);
+      }
+    });
+  }
+
   @override
   void dispose() {
     _positionSaveTimer?.cancel();
+    _chromeTimer?.cancel();
     _savePosition();
     _controller?.removeListener(_onPlayerUpdate);
     _controller?.dispose();
@@ -174,40 +199,105 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(stringsProvider);
-    final theme = Theme.of(context);
 
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: _showChrome
-          ? AppBar(
-              backgroundColor: Colors.black,
-              foregroundColor: Colors.white,
-              title: Text(
-                _item?.name ?? '',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              actions: [
-                IconButton(
-                  tooltip: s.speedOf,
-                  icon: const Icon(Icons.speed_outlined),
-                  onPressed: _cycleSpeed,
-                ),
-                IconButton(
-                  tooltip: s.playerFullscreen,
-                  icon: const Icon(Icons.fullscreen_outlined),
-                  onPressed: _enterFullscreen,
-                ),
-              ],
-            )
-          : null,
-      body: Center(child: _buildBody(s, theme)),
+      body: Stack(
+        children: [
+          // Область кадра: тап — показать/спрятать хром.
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _toggleChrome,
+              child: Center(child: _buildBody(s)),
+            ),
+          ),
+          Positioned(left: 0, right: 0, top: 0, child: _topBar(s)),
+          if (_controller?.value.isInitialized ?? false)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: _controlsOverlay(s),
+            ),
+        ],
+      ),
     );
   }
 
-  Widget _buildBody(Strings s, ThemeData theme) {
+  Widget _topBar(Strings s) {
+    final value = _controller?.value;
+    return AnimatedSlide(
+      duration: Ds.animNormal,
+      curve: Ds.emphasized,
+      offset: _showChrome ? Offset.zero : const Offset(0, -1.4),
+      child: AnimatedOpacity(
+        duration: Ds.animFast,
+        opacity: _showChrome ? 1 : 0,
+        child: IgnorePointer(
+          ignoring: !_showChrome,
+          child: SafeArea(
+            child: Container(
+              color: Colors.black.withValues(alpha: 0.45),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Row(
+                children: [
+                  IconButton(
+                    tooltip: MaterialLocalizations.of(
+                      context,
+                    ).backButtonTooltip,
+                    color: Colors.white,
+                    icon: const Icon(Icons.arrow_back_outlined),
+                    onPressed: () => Navigator.of(context).maybePop(),
+                  ),
+                  Expanded(
+                    child: Text(
+                      _item?.name ?? '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: s.speedOf,
+                    color: Colors.white,
+                    icon: const Icon(Icons.speed_outlined),
+                    onPressed: () {
+                      _cycleSpeed();
+                      _armChromeTimer();
+                    },
+                  ),
+                  IconButton(
+                    tooltip: s.playerFullscreen,
+                    color: Colors.white,
+                    icon: const Icon(Icons.fullscreen_outlined),
+                    onPressed: _enterFullscreen,
+                  ),
+                  // Индикатор скорости и позиция сохранения — рядом с
+                  // названием не загромождают панель.
+                  if (value?.isInitialized ?? false)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Text(
+                        '${_fmt(value!.position)} / ${_fmt(value.duration)}',
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBody(Strings s) {
     if (_initializing) {
-      return const CircularProgressIndicator();
+      return const CircularProgressIndicator(color: Colors.white);
     }
     if (_errorCode != null) {
       final (title, body) = _errorText(_errorCode!, s);
@@ -220,14 +310,11 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
             color: Colors.white70,
           ),
           const SizedBox(height: Ds.s12),
-          Text(
-            title,
-            style: theme.textTheme.titleSmall?.copyWith(color: Colors.white),
-          ),
+          Text(title, style: const TextStyle(color: Colors.white)),
           const SizedBox(height: Ds.s4),
           Text(
             body,
-            style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70),
+            style: const TextStyle(color: Colors.white70, fontSize: 12),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: Ds.s16),
@@ -263,16 +350,22 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
     final ratio = (size.width > 0 && size.height > 0)
         ? size.aspectRatio
         : 16.0 / 9.0;
-    return GestureDetector(
-      onTap: () => setState(() => _showChrome = !_showChrome),
-      child: AspectRatio(
-        aspectRatio: ratio,
-        child: Stack(
-          alignment: Alignment.bottomCenter,
-          children: [
-            VideoPlayer(controller),
-            if (_showChrome) _buildControls(controller, s),
-          ],
+    return AspectRatio(aspectRatio: ratio, child: VideoPlayer(controller));
+  }
+
+  Widget _controlsOverlay(Strings s) {
+    final controller = _controller;
+    if (controller == null) return const SizedBox.shrink();
+    return AnimatedSlide(
+      duration: Ds.animNormal,
+      curve: Ds.emphasized,
+      offset: _showChrome ? Offset.zero : const Offset(0, 0.6),
+      child: AnimatedOpacity(
+        duration: Ds.animFast,
+        opacity: _showChrome ? 1 : 0,
+        child: IgnorePointer(
+          ignoring: !_showChrome,
+          child: _buildControls(controller, s),
         ),
       ),
     );
@@ -281,7 +374,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
   Widget _buildControls(VideoPlayerController controller, Strings s) {
     final value = controller.value;
     return Container(
-      color: Colors.black.withValues(alpha: 0.4),
+      color: Colors.black.withValues(alpha: 0.45),
       padding: const EdgeInsets.all(Ds.s12),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -290,12 +383,16 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
             children: [
               IconButton(
                 tooltip: value.isPlaying ? s.playerPause : s.playerPlay,
-                icon: Icon(
-                  value.isPlaying
-                      ? Icons.pause_circle_outline
-                      : Icons.play_circle_outline,
-                  color: Colors.white,
-                  size: 40,
+                icon: AnimatedSwitcher(
+                  duration: Ds.animFast,
+                  child: Icon(
+                    value.isPlaying
+                        ? Icons.pause_circle_outline
+                        : Icons.play_circle_outline,
+                    key: ValueKey(value.isPlaying),
+                    color: Colors.white,
+                    size: 40,
+                  ),
                 ),
                 onPressed: () {
                   if (value.isPlaying) {
@@ -303,6 +400,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                   } else {
                     controller.play();
                   }
+                  _armChromeTimer();
                 },
               ),
               const SizedBox(width: Ds.s8),
@@ -320,10 +418,13 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                   onChanged: (ms) {
                     controller.seekTo(Duration(milliseconds: ms.round()));
                   },
+                  onChangeEnd: (_) => _armChromeTimer(),
                 ),
               ),
+              const SizedBox(width: Ds.s8),
+              // Позиция и полная длительность — раньше показывалась только позиция.
               Text(
-                _fmt(value.position),
+                '${_fmt(value.position)} / ${_fmt(value.duration)}',
                 style: const TextStyle(color: Colors.white, fontSize: 12),
               ),
             ],

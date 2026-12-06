@@ -79,10 +79,25 @@ class _AddLinkScreenState extends ConsumerState<AddLinkScreen> {
             decoration: InputDecoration(
               hintText: s.addUrlHint,
               prefixIcon: const Icon(Icons.link_outlined),
-              suffixIcon: IconButton(
-                tooltip: s.pasteTooltip,
-                icon: const Icon(Icons.content_paste_outlined),
-                onPressed: _pasteFromClipboard,
+              // Вставка + очистка: значок очистки появляется по мере ввода.
+              suffixIcon: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: s.pasteTooltip,
+                    icon: const Icon(Icons.content_paste_outlined),
+                    onPressed: _pasteFromClipboard,
+                  ),
+                  if (_url.text.isNotEmpty)
+                    IconButton(
+                      tooltip: s.clearSearchTooltip,
+                      icon: const Icon(Icons.close_outlined),
+                      onPressed: () {
+                        _url.clear();
+                        setState(() {});
+                      },
+                    ),
+                ],
               ),
             ),
           ),
@@ -105,10 +120,13 @@ class _AddLinkScreenState extends ConsumerState<AddLinkScreen> {
               padding: EdgeInsets.only(bottom: 12),
               child: LinearProgressIndicator(minHeight: 3),
             ),
-          FilledButton.icon(
-            onPressed: _checking ? null : _submit,
-            icon: const Icon(Icons.add_link_outlined),
-            label: Text(s.addButton),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _checking ? null : _submit,
+              icon: const Icon(Icons.add_link_outlined),
+              label: Text(s.addButton),
+            ),
           ),
           const SizedBox(height: 12),
           Text(
@@ -206,7 +224,7 @@ class _AddLinkScreenState extends ConsumerState<AddLinkScreen> {
       builder: (context) {
         final isPassword = errorCode == 'passwordRequired';
         return AlertDialog(
-          icon: const Icon(Icons.error_outline),
+          icon: Icon(errorIconByCode(errorCode ?? 'generic')),
           title: Text(title),
           content: Text(body),
           actions: [

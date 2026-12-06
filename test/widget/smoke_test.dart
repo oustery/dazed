@@ -86,6 +86,36 @@ void main() {
     expect(errorMessageByCode('mystery-code', en).$2, en.errGenericBody);
   });
 
+  test('Дата по-человечески вместо сырого substring (M3-аудит)', () {
+    final dt = DateTime(2025, 12, 6, 13, 47);
+    expect(Strings.ru.fmtDateTime(dt), '6 дек 2025, 13:47');
+    expect(Strings.en.fmtDateTime(dt), 'Dec 6, 2025, 13:47');
+    // Однозначные минуты дополняются нулём.
+    expect(
+      Strings.ru.fmtDateTime(DateTime(2025, 1, 2, 3, 4)),
+      '2 янв 2025, 03:04',
+    );
+  });
+
+  test('Русское множественное число файлов', () {
+    expect(Strings.ru.filesCount(1), '1 файл');
+    expect(Strings.ru.filesCount(2), '2 файла');
+    expect(Strings.ru.filesCount(5), '5 файлов');
+    expect(Strings.ru.filesCount(11), '11 файлов');
+    expect(Strings.ru.filesCount(21), '21 файл');
+    expect(Strings.ru.filesCount(22), '22 файла');
+    expect(Strings.en.filesCount(1), '1 file');
+    expect(Strings.en.filesCount(158), '158 files');
+  });
+
+  test('Иконка ошибки соответствует её типу', () {
+    expect(errorIconByCode('network'), Icons.wifi_off_outlined);
+    expect(errorIconByCode('storage'), Icons.sd_card_alert_outlined);
+    expect(errorIconByCode('passwordRequired'), Icons.lock_outlined);
+    // Неизвестный код — общий значок, а не облако.
+    expect(errorIconByCode('mystery-code'), Icons.error_outline);
+  });
+
   test('Единицы размеров файлов локализуются', () {
     const ru = FileSizeFormat(
       bytes: 'Б',

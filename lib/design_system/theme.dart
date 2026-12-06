@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import 'tokens.dart';
@@ -6,7 +7,14 @@ import 'tokens.dart';
 /// индиго-свечение. Контент важнее фона.
 ThemeData buildLightTheme() {
   final scheme = ColorScheme.fromSeed(seedColor: Ds.seed);
-  return _base(scheme, Ds.lightSurfaceContainer);
+  // Фирменный контейнерный ряд выведен в роли схемы — карточки, поля и
+  // скелетоны красятся из токенов темы, а не хардкодом на экранах.
+  final branded = scheme.copyWith(
+    surfaceContainer: Ds.lightSurfaceContainer,
+    surfaceContainerHigh: const Color(0xFFE8EAF2),
+    surfaceContainerHighest: const Color(0xFFE0E2EC),
+  );
+  return _base(branded, branded.surfaceContainer);
 }
 
 ThemeData buildDarkTheme() {
@@ -15,7 +23,14 @@ ThemeData buildDarkTheme() {
     brightness: Brightness.dark,
     surface: Ds.darkSurface,
   );
-  return _base(scheme, Ds.darkSurfaceContainer);
+  // Графитовый ряд «Quiet Orbit»: #111318 → #3A3E47, контейнер — брендовый.
+  final branded = scheme.copyWith(
+    surfaceContainerLow: const Color(0xFF1A1C21),
+    surfaceContainer: Ds.darkSurfaceContainer,
+    surfaceContainerHigh: const Color(0xFF272A31),
+    surfaceContainerHighest: const Color(0xFF33363F),
+  );
+  return _base(branded, branded.surfaceContainer);
 }
 
 ThemeData _base(ColorScheme scheme, Color surfaceContainer) {
@@ -78,13 +93,44 @@ ThemeData _base(ColorScheme scheme, Color surfaceContainer) {
         vertical: Ds.s12,
       ),
     ),
-    listTileTheme: const ListTileThemeData(
-      contentPadding: EdgeInsets.symmetric(horizontal: Ds.s16),
+    listTileTheme: ListTileThemeData(
+      contentPadding: const EdgeInsets.symmetric(horizontal: Ds.s16),
+      // Скруглённая подсветка нажатия на ListTile внутри карточек.
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Ds.r12),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      // M3: тон. поверхность контейнера выше фона, радиус 28.
+      backgroundColor: scheme.surfaceContainerHigh,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+    ),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      // M3: радиус FAB/extended — 16 dp.
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Ds.r16),
+      ),
+    ),
+    tooltipTheme: TooltipThemeData(
+      decoration: BoxDecoration(
+        color: scheme.inverseSurface,
+        borderRadius: BorderRadius.circular(Ds.r8),
+      ),
+      textStyle: _tooltipTextStyle(scheme),
+      waitDuration: const Duration(milliseconds: 450),
     ),
     navigationRailTheme: NavigationRailThemeData(
       backgroundColor: scheme.surface,
       indicatorColor: scheme.secondaryContainer,
       labelType: NavigationRailLabelType.all,
+    ),
+    // Переходы: predictive back на Android 14+, на старых версиях —
+    // плавный fallback; на iOS — купертино-сдвиг.
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+      },
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
@@ -104,3 +150,6 @@ ThemeData _base(ColorScheme scheme, Color surfaceContainer) {
     visualDensity: VisualDensity.standard,
   );
 }
+
+TextStyle _tooltipTextStyle(ColorScheme scheme) =>
+    TextStyle(color: scheme.onInverseSurface, fontSize: 12, height: 1.2);

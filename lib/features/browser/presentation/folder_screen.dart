@@ -71,33 +71,53 @@ class _FolderScreenState extends ConsumerState<FolderScreen> {
                   .read(folderControllerProvider(widget.sourceId).notifier)
                   .toggleView(),
             ),
-            PopupMenuButton<Object>(
+            PopupMenuButton<FolderSort>(
               tooltip: s.sortMenu,
               icon: const Icon(Icons.sort_outlined),
               onSelected: (value) {
-                if (value is FolderSort) {
-                  ref
-                      .read(folderControllerProvider(widget.sourceId).notifier)
-                      .setSort(value);
-                }
+                ref
+                    .read(folderControllerProvider(widget.sourceId).notifier)
+                    .setSort(value);
               },
+              // Один пункт на поле: галочка у активного поля, значок
+              // показывает текущее направление; повторный выбор меняет
+              // направление (M3 pattern вместо шести безликих пунктов).
               itemBuilder: (context) => [
                 for (final field in FolderSortField.values)
-                  PopupMenuItem<Object>(
-                    value: FolderSort(field, FolderSortDirection.ascending),
-                    child: ListTile(
-                      dense: true,
-                      leading: const Icon(Icons.arrow_upward_outlined),
-                      title: Text(_sortLabel(field, s)),
-                    ),
-                  ),
-                for (final field in FolderSortField.values)
-                  PopupMenuItem<Object>(
-                    value: FolderSort(field, FolderSortDirection.descending),
-                    child: ListTile(
-                      dense: true,
-                      leading: const Icon(Icons.arrow_downward_outlined),
-                      title: Text(_sortLabel(field, s)),
+                  PopupMenuItem<FolderSort>(
+                    value: state.sort.field == field
+                        ? FolderSort(
+                            field,
+                            state.sort.direction ==
+                                    FolderSortDirection.ascending
+                                ? FolderSortDirection.descending
+                                : FolderSortDirection.ascending,
+                          )
+                        : FolderSort(field, FolderSortDirection.ascending),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 24,
+                          child: state.sort.field == field
+                              ? Icon(
+                                  Icons.check_outlined,
+                                  size: 18,
+                                  color: Theme.of(context).colorScheme.primary,
+                                )
+                              : null,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(_sortLabel(field, s))),
+                        if (state.sort.field == field)
+                          Icon(
+                            state.sort.direction ==
+                                    FolderSortDirection.ascending
+                                ? Icons.arrow_upward_outlined
+                                : Icons.arrow_downward_outlined,
+                            size: 18,
+                            color: Theme.of(context).colorScheme.outline,
+                          ),
+                      ],
                     ),
                   ),
               ],
@@ -108,7 +128,14 @@ class _FolderScreenState extends ConsumerState<FolderScreen> {
       ),
       body: folder.when(
         loading: () => ListView(
-          children: const [SkeletonTile(), SkeletonTile(), SkeletonTile()],
+          children: const [
+            SkeletonTile(),
+            SkeletonTile(),
+            SkeletonTile(),
+            SkeletonTile(),
+            SkeletonTile(),
+            SkeletonTile(),
+          ],
         ),
         error: (e, _) => _ErrorView(sourceId: widget.sourceId, error: e),
         data: (state) => _FolderBody(
@@ -259,8 +286,10 @@ class _FolderBodyState extends ConsumerState<_FolderBody> {
         ),
         if (state.error != null)
           ErrorBanner(
-            title: s.errNetworkTitle,
-            message: s.errNetworkBody,
+            // Текст и значок по фактическому коду, не всегда «сеть».
+            title: errorMessageByCode(state.error!.code, s).$1,
+            message: errorMessageByCode(state.error!.code, s).$2,
+            icon: errorIconByCode(state.error!.code),
             onRetry: () => ref
                 .read(folderControllerProvider(widget.sourceId).notifier)
                 .loadMore(),
@@ -458,7 +487,7 @@ class _ItemTile extends ConsumerWidget {
               ),
         title: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(
-          item.isFolder ? (s.folderName) : _fileMeta(item, format),
+          item.isFolder ? (s.folderName) : _fileMeta(item, format, s),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
@@ -473,10 +502,10 @@ class _ItemTile extends ConsumerWidget {
     );
   }
 
-  String _fileMeta(CloudItem item, FileSizeFormat format) {
+  String _fileMeta(CloudItem item, FileSizeFormat format, Strings s) {
     final size = item.size != null ? format.format(item.size!) : '';
     final date = item.modified != null
-        ? item.modified!.toLocal().toString().substring(0, 16)
+        ? s.fmtDateTime(item.modified!.toLocal())
         : '';
     return [size, date].where((v) => v.isNotEmpty).join(' · ');
   }
@@ -498,8 +527,15 @@ class _ItemTile extends ConsumerWidget {
         .read(downloadsControllerProvider.notifier)
         .addDownload(source, item);
     if (context.mounted) {
+      final s = ref.read(stringsProvider);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(ref.read(stringsProvider).statusQueued)),
+        SnackBar(
+          content: Text(s.statusQueued),
+          action: SnackBarAction(
+            label: s.snackbarOpen,
+            onPressed: () => context.push('/downloads'),
+          ),
+        ),
       );
     }
   }

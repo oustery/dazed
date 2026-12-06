@@ -20,8 +20,19 @@ Future<void> runUpdateCheck(
   showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (context) =>
-        const AlertDialog(content: Center(child: CircularProgressIndicator())),
+    builder: (context) => AlertDialog(
+      content: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(),
+            const SizedBox(width: 24),
+            Expanded(child: Text(s.updateChecking)),
+          ],
+        ),
+      ),
+    ),
   );
 
   final result = await service.check(force: force);
