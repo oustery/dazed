@@ -20,6 +20,10 @@ jobs:
     runs-on: ubuntu-latest
     environment: release
     timeout-minutes: 60
+    # contents: write нужен только для публикации GitHub Release
+    # (gh release create); остальные шаги работают на read.
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
