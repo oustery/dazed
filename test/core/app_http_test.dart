@@ -156,6 +156,15 @@ void main() {
     });
   });
 
+  test('тело ответа декодируется как UTF-8', () {
+    final response = GuardedResponse(
+      status: 200,
+      headers: const {},
+      bodyBytes: Uint8List.fromList(utf8.encode('Папка')),
+    );
+    expect(response.bodyText, 'Папка');
+  });
+
   group('GuardedResponse.header', () {
     test('регистронезависимый доступ', () {
       final resp = GuardedResponse(

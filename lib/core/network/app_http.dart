@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -8,7 +9,6 @@ import 'package:http/io_client.dart';
 
 import '../errors/app_error.dart';
 import '../security/url_guard.dart';
-import 'connect_factory.dart';
 
 /// Классификация ошибки HTTP для retry-политики.
 class HttpStatusException implements Exception {
@@ -37,15 +37,7 @@ class AppHttpClient {
 
   final http.Client client;
 
-  /// Клиент без фабрики подключений и флаг «фабрика вредит».
-  ///
-  /// Зачем: connectIpv4First лечил зависший IPv6, но на устройствах
-  /// v0.1.4 (скриншоты диагностики) HTTPS-запросы рвались после
-  /// TCP-подключения. Диагностика теперь изолирует причину (повтор без
-  /// фабрики), а здесь — самоисцеление: если простой клиент дошёл до
-  /// ответа там, где фабричный получил транспортный сбой, все дальнейшие
-  /// запросы идут без фабрики (белые списки и проверки редиректов не
-  /// меняются — меняется только способ открыть TCP).
+  /// Запасной клиент используется только после транспортной ошибки.
   http.Client? _plainClient;
   bool _plainPreferred = false;
 
@@ -69,15 +61,8 @@ class AppHttpClient {
     return c;
   }
 
-  /// Дефолтный клиент: IPv4-first подключение с бюджетом на адрес.
-  /// Лечит «молча» отброшенный IPv6 на мобильных сетях (см. connect_factory).
-  /// В тестах подставляется MockClient — фабрика не используется.
-  static http.Client _defaultClient() {
-    final inner = HttpClient()
-      ..idleTimeout = const Duration(seconds: 30)
-      ..connectionFactory = connectIpv4First;
-    return IOClient(inner);
-  }
+  /// Стандартный HttpClient сам устанавливает TLS и проверяет сертификат.
+  static http.Client _defaultClient() => _defaultPlainClient();
 
   final UrlGuard guard;
   final String userAgent;
@@ -152,8 +137,8 @@ class AppHttpClient {
         timeout,
         _ensurePlainClient(),
       );
-      // Простой клиент дошёл — фабрика подтверждённо вредит на этом
-      // устройстве: остальные запросы сразу идут без неё.
+      // Повтор дошёл до ответа. Используем его для следующих запросов
+      // этого экземпляра клиента, не делая выводов о причине сбоя.
       _plainPreferred = true;
       return plainResponse;
     }
@@ -197,7 +182,7 @@ class AppHttpClient {
         }
         Uri next;
         try {
-          next = request.url.resolveUri(Uri.parse(location)).normalizePath();
+          next = current.url.resolveUri(Uri.parse(location)).normalizePath();
         } on FormatException {
           throw NetworkError('bad-redirect-location');
         }
@@ -215,7 +200,10 @@ class AppHttpClient {
     throw NetworkError('too-many-redirects');
   }
 
-  void close() => client.close();
+  void close() {
+    client.close();
+    if (!identical(client, _plainClient)) _plainClient?.close();
+  }
 }
 
 /// Ответ с полным телом.
@@ -230,7 +218,7 @@ class GuardedResponse {
   final Map<String, String> headers;
   final Uint8List bodyBytes;
 
-  String get bodyText => String.fromCharCodes(bodyBytes);
+  String get bodyText => utf8.decode(bodyBytes, allowMalformed: true);
 
   /// Заголовок без учёта регистра.
   String? header(String name) {

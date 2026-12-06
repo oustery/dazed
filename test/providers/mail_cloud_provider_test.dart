@@ -220,6 +220,39 @@ void main() {
     );
   });
 
+  test('HTTP 400 с явной ошибкой ссылки распознаётся', () async {
+    final target = const UrlGuard().requireLink(
+      'https://cloud.mail.ru/public/abc/def',
+    );
+    for (final entry in {
+      'not_exists': isA<NotFoundError>(),
+      'password_required': isA<PasswordRequiredError>(),
+      'access_denied': isA<AccessDeniedError>(),
+    }.entries) {
+      final mock = MailMock(
+        folder: {
+          'abc/def': (400, jsonEncode({'body': {'weblink': {'error': entry.key}}})),
+        },
+        dispatcher: [],
+      );
+      await expectLater(
+        MailCloudProvider(httpClient: client(mock)).resolve(target),
+        throwsA(entry.value),
+      );
+    }
+  });
+
+  test('JSON не являющийся объектом не вызывает TypeError', () async {
+    final target = const UrlGuard().requireLink(
+      'https://cloud.mail.ru/public/abc/def',
+    );
+    final mock = MailMock(folder: {'abc/def': (200, '[]')}, dispatcher: []);
+    await expectLater(
+      MailCloudProvider(httpClient: client(mock)).resolve(target),
+      throwsA(isA<ProviderChangedError>()),
+    );
+  });
+
   test('HTML вместо JSON -> ProviderChangedError', () async {
     final mock = MailMock(
       folder: {'oxLS/4ZnDN8UJw': (200, '<html>SPA</html>')},

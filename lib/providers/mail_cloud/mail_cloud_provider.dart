@@ -123,6 +123,16 @@ class MailCloudProvider implements CloudProvider {
       () => http.get(uri, headers: _jsonHeaders()),
     );
     final text = resp.bodyText;
+    // Ошибки weblink могут приходить как с HTTP 200, так и с HTTP 400.
+    // Разбираем только явные коды, не сохраняя тело с секретной ссылкой.
+    Object? decoded;
+    try {
+      decoded = jsonDecode(text);
+    } on FormatException {
+      // Для не-JSON ответа ниже используется HTTP-статус.
+    }
+    final error = _weblinkError(decoded);
+    if (error != null) throw error;
     if (resp.status != 200) {
       // 400 без JSON-конверта — бот-защита или изменение API: ссылка уже
       // распознана на предыдущем шаге (detect), и «не удалось распознать»
@@ -138,38 +148,38 @@ class MailCloudProvider implements CloudProvider {
         detail: 'folder',
       );
     }
-    Map<String, dynamic> payload;
-    try {
-      payload = jsonDecode(text) as Map<String, dynamic>;
-    } on FormatException {
-      throw const ProviderChangedError('folder-not-json');
+    if (decoded is! Map<String, dynamic>) {
+      throw const ProviderChangedError('folder-not-json-object');
     }
+    final payload = decoded;
     if (payload['status'] != null && payload['status'] != 200) {
-      // Ошибки приходят и с HTTP 200 внутри status/body.
-      final bodyObj = payload['body'];
-      final err = bodyObj is Map<String, dynamic>
-          ? (bodyObj['weblink'] is Map<String, dynamic>
-                ? (bodyObj['weblink']['error'] as String?)
-                : null)
-          : null;
-      switch (err) {
-        case 'not_exists':
-        case 'expired':
-          throw NotFoundError(err);
-        case 'password_required':
-          throw PasswordRequiredError(err);
-        case 'access_denied':
-        case 'forbidden':
-          throw AccessDeniedError(err);
-        default:
-          throw ProviderChangedError('folder-status-${payload['status']}');
-      }
+      throw ProviderChangedError('folder-status-unexpected');
     }
     final body = payload['body'];
     if (body is! Map<String, dynamic>) {
       throw const ProviderChangedError('folder-no-body');
     }
     return body;
+  }
+
+  AppError? _weblinkError(Object? payload) {
+    if (payload is! Map<String, dynamic>) return null;
+    final body = payload['body'];
+    if (body is! Map<String, dynamic>) return null;
+    final weblink = body['weblink'];
+    if (weblink is! Map<String, dynamic>) return null;
+    switch (weblink['error']) {
+      case 'not_exists':
+      case 'expired':
+        return const NotFoundError('weblink-not-found');
+      case 'password_required':
+        return const PasswordRequiredError('weblink-password-required');
+      case 'access_denied':
+      case 'forbidden':
+        return const AccessDeniedError('weblink-access-denied');
+      default:
+        return null;
+    }
   }
 
   CloudItem _parseItem(Map<String, dynamic> json) {
@@ -239,11 +249,14 @@ class MailCloudProvider implements CloudProvider {
         detail: 'dispatcher',
       );
     }
-    Map<String, dynamic> json;
+    Object? json;
     try {
-      json = jsonDecode(resp.bodyText) as Map<String, dynamic>;
+      json = jsonDecode(resp.bodyText);
     } on FormatException {
       throw const ProviderChangedError('dispatcher-not-json');
+    }
+    if (json is! Map<String, dynamic>) {
+      throw const ProviderChangedError('dispatcher-not-json-object');
     }
     final body = json['body'];
     final servers = body is Map<String, dynamic> ? body['weblink_get'] : null;
