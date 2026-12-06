@@ -263,8 +263,6 @@ class UpdateService {
     }
     return DazedPlatform.installApk(apkPath);
   }
-
-  Future<String> installedVersionName() => DazedPlatform.installedVersionName();
 }
 
 /// Потоковый SHA-256 при скачивании APK.

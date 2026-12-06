@@ -124,6 +124,3 @@ AppError errorFromHttpStatus(
       );
   }
 }
-
-/// Безопасное извлечение сообщения для UI.
-String errorLocalizedMessage(AppError error) => error.code;

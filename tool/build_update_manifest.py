@@ -72,7 +72,7 @@ def main() -> int:
                 "fileName": apk_armv7.name,
                 "sizeBytes": apk_armv7.stat().st_size,
                 "sha256": sha256_of(apk_armv7),
-                "versionCode": recorded("armeabi_v7a"),
+                "versionCode": recorded("armv7"),
             },
         },
     }

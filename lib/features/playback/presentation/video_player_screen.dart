@@ -259,10 +259,14 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
     }
 
     final size = controller.value.size;
+    // Экзотические потоки могут отдать нулевой размер до первого кадра.
+    final ratio = (size.width > 0 && size.height > 0)
+        ? size.aspectRatio
+        : 16.0 / 9.0;
     return GestureDetector(
       onTap: () => setState(() => _showChrome = !_showChrome),
       child: AspectRatio(
-        aspectRatio: size.aspectRatio,
+        aspectRatio: ratio,
         child: Stack(
           alignment: Alignment.bottomCenter,
           children: [

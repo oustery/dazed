@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Пути FileProvider: только кеш и внутренние каталоги приложения.
-     Внешние хранилища не экспортируются (раздел 8 плана). -->
+<!-- Пути FileProvider (раздел 8 плана).
+     Финальные файлы живут в каталоге документов приложения, который не
+     входит в корни FileProvider, поэтому экспорт/share работает через
+     временную копию в кеше (см. DownloadsController._stageFile).
+     Выдаётся только конкретный URI с FLAG_GRANT_READ_URI_PERMISSION. -->
 <paths>
-    <cache-path name="update_cache" path="update/" />
-    <files-path name="downloads" path="files/downloads/" />
-    <files-path name="export" path="files/" />
+    <cache-path name="cache_root" path="." />
 </paths>

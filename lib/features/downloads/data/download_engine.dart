@@ -214,7 +214,6 @@ class DownloadEngine {
               taskDir,
               journalFile,
               safeName,
-              task,
               journal.received,
               workRoot,
             );
@@ -333,7 +332,6 @@ class DownloadEngine {
             taskDir,
             journalFile,
             safeName,
-            task,
             received,
             workRoot,
           );
@@ -409,7 +407,6 @@ class DownloadEngine {
     Directory taskDir,
     File journalFile,
     String safeName,
-    DownloadTask task,
     int received,
     Directory workRoot,
   ) async {

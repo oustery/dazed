@@ -49,12 +49,15 @@ class DownloadsController extends AsyncNotifier<DownloadsState> {
   final Map<String, bool> _pauseRequested = {};
   final Map<String, bool> _cancelRequested = {};
 
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
+
   @override
   Future<DownloadsState> build() async {
     _dir = await ref.watch(downloadsDirProvider.future);
     final tasks = await _load();
     ref.listen(settingsControllerProvider, (_, _) => _onSettingsChanged());
     _listenConnectivity();
+    ref.onDispose(() => _connectivitySub?.cancel());
     // Запуск очереди после восстановления состояния.
     Future.microtask(_pump);
     return DownloadsState(tasks: tasks);
@@ -96,10 +99,13 @@ class DownloadsController extends AsyncNotifier<DownloadsState> {
   }
 
   void _listenConnectivity() {
-    ref.read(connectivityProvider).onConnectivityChanged.listen((results) {
-      // Wi-Fi появился — продолжаем ожидающие задачи.
-      Future.microtask(_pump);
-    });
+    _connectivitySub = ref
+        .read(connectivityProvider)
+        .onConnectivityChanged
+        .listen((results) {
+          // Wi-Fi появился — продолжаем ожидающие задачи.
+          Future.microtask(_pump);
+        });
   }
 
   void _onSettingsChanged() {
@@ -332,13 +338,16 @@ class DownloadsController extends AsyncNotifier<DownloadsState> {
   }
 
   /// Экспорт готового файла в выбранное место (SAF ACTION_CREATE_DOCUMENT).
+  /// Каталог документов не входит в корни FileProvider — работаем через
+  /// временную копию в кеше (см. res/xml/provider_paths.xml).
   Future<bool> exportFile(DownloadTask task) async {
     final path = task.finalPath;
     if (path == null) return false;
     final file = File(path);
     if (!await file.exists()) return false;
+    final staged = await _stageFile(file, task.fileName);
     return DazedPlatform.exportFile(
-      path,
+      staged,
       task.fileName,
       _mimeFor(task.fileName),
     );
@@ -347,7 +356,26 @@ class DownloadsController extends AsyncNotifier<DownloadsState> {
   Future<void> shareFile(DownloadTask task) async {
     final path = task.finalPath;
     if (path == null) return;
-    await DazedPlatform.shareFile(path, _mimeFor(task.fileName));
+    final file = File(path);
+    if (!await file.exists()) return;
+    final staged = await _stageFile(file, task.fileName);
+    await DazedPlatform.shareFile(staged, _mimeFor(task.fileName));
+  }
+
+  /// Копия файла в приватный кеш: корень, обслуживаемый FileProvider.
+  /// Прошлые staged-копии очищаются перед каждой новой операцией.
+  Future<String> _stageFile(File source, String fileName) async {
+    final cache = await getTemporaryDirectory();
+    final staging = Directory(
+      '${cache.path}${Platform.pathSeparator}export_staging',
+    );
+    if (await staging.exists()) {
+      await staging.delete(recursive: true);
+    }
+    await staging.create(recursive: true);
+    final target = File('${staging.path}${Platform.pathSeparator}$fileName');
+    await source.copy(target.path);
+    return target.path;
   }
 
   static String _mimeFor(String name) {

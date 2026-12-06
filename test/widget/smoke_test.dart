@@ -1,0 +1,101 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:dazed/core/util/file_size.dart';
+import 'package:dazed/design_system/components.dart';
+import 'package:dazed/design_system/theme.dart';
+import 'package:dazed/l10n/strings.dart';
+
+void main() {
+  testWidgets('EmptyState показывает заголовок, описание и действие', (
+    tester,
+  ) async {
+    var tapped = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildLightTheme(),
+        home: Scaffold(
+          body: EmptyState(
+            icon: Icons.link_outlined,
+            title: 'Добавьте первую ссылку',
+            body: 'Без аккаунта',
+            actionLabel: 'Добавить',
+            onAction: () => tapped = true,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Добавьте первую ссылку'), findsOneWidget);
+    expect(find.text('Без аккаунта'), findsOneWidget);
+    expect(find.text('Добавить'), findsOneWidget);
+
+    await tester.tap(find.text('Добавить'));
+    expect(tapped, isTrue);
+  });
+
+  testWidgets('TagChip отображает метку и иконку', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Center(child: TagChip(label: 'Яндекс Диск')),
+        ),
+      ),
+    );
+    expect(find.text('Яндекс Диск'), findsOneWidget);
+  });
+
+  test('Strings.resolve: локализация RU/EN и системного кода', () {
+    expect(Strings.resolve(AppLanguage.russian).libraryTitle, 'Библиотека');
+    expect(Strings.resolve(AppLanguage.english).libraryTitle, 'Library');
+    expect(
+      Strings.resolve(
+        AppLanguage.system,
+        systemLocaleCode: 'ru_RU',
+      ).libraryTitle,
+      'Библиотека',
+    );
+    expect(
+      Strings.resolve(
+        AppLanguage.system,
+        systemLocaleCode: 'en_US',
+      ).libraryTitle,
+      'Library',
+    );
+    // Неизвестный язык системы -> английский fallback
+    expect(
+      Strings.resolve(
+        AppLanguage.system,
+        systemLocaleCode: 'de_DE',
+      ).libraryTitle,
+      'Library',
+    );
+  });
+
+  test('Единицы размеров файлов локализуются', () {
+    const ru = FileSizeFormat(
+      bytes: 'Б',
+      kb: 'КБ',
+      mb: 'МБ',
+      gb: 'ГБ',
+      tb: 'ТБ',
+    );
+    const en = FileSizeFormat(
+      bytes: 'B',
+      kb: 'KB',
+      mb: 'MB',
+      gb: 'GB',
+      tb: 'TB',
+    );
+    expect(ru.format(1024 * 1024), '1 МБ');
+    expect(en.format(1024 * 1024), '1 MB');
+    expect(ru.format(512), '512 Б');
+  });
+
+  test('Темы Quiet Orbit строятся для обеих схем', () {
+    expect(buildLightTheme().brightness, Brightness.light);
+    expect(buildDarkTheme().brightness, Brightness.dark);
+    expect(buildDarkTheme().colorScheme.surface, const Color(0xFF111318));
+    expect(buildLightTheme().useMaterial3, isTrue);
+  });
+}

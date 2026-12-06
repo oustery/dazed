@@ -270,8 +270,13 @@ class _FolderBodyState extends ConsumerState<_FolderBody> {
         Expanded(
           child: NotificationListener<ScrollNotification>(
             onNotification: (notification) {
-              if (notification.metrics.pixels >
-                  notification.metrics.maxScrollExtent - 400) {
+              // Автозагрузка только при реальном скролле к концу списка:
+              // для коротких списков (maxScrollExtent == 0) работает явная
+              // кнопка «Загрузить ещё» — не выкачиваем папку целиком.
+              if (notification is ScrollUpdateNotification &&
+                  notification.metrics.maxScrollExtent > 0 &&
+                  notification.metrics.pixels >=
+                      notification.metrics.maxScrollExtent - 400) {
                 controller.loadMore();
               }
               return false;

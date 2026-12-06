@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -254,10 +252,4 @@ class _TaskTile extends ConsumerWidget {
         );
     }
   }
-}
-
-/// Проверка существования файла для показа доступности после экспорта.
-Future<bool> fileExists(String? path) async {
-  if (path == null) return false;
-  return File(path).exists();
 }

@@ -85,7 +85,10 @@ class FolderController extends FamilyAsyncNotifier<FolderState, String> {
   @override
   Future<FolderState> build(String sourceId) async {
     _registry = ref.read(providerRegistryProvider);
-    final library = ref.watch(libraryControllerProvider).value;
+    // Читаем библиотеку один раз: изменение заметок/избранного не должно
+    // пересобирать и пере-запрашивать открытую папку. Экран доступен только
+    // после загрузки библиотеки, поэтому к этому моменту источник есть.
+    final library = ref.read(libraryControllerProvider).value;
     final sources = library?.sources ?? const <LinkSource>[];
     final matches = sources.where((s) => s.id == sourceId).toList();
     if (matches.isEmpty) {

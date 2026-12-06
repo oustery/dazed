@@ -196,14 +196,6 @@ class Strings {
   String get unitGb => get('unitGb');
   String get unitTb => get('unitTb');
   String get perSecondSuffix => get('perSecond');
-
-  FileSizeBridge get fileSize => FileSizeBridge(this);
-}
-
-/// Мост к FileSizeFormat с локализованными единицами.
-class FileSizeBridge {
-  const FileSizeBridge(this.s);
-  final Strings s;
 }
 
 const Map<String, String> _ru = {
