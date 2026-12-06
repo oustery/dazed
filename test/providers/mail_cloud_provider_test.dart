@@ -231,7 +231,14 @@ void main() {
     }.entries) {
       final mock = MailMock(
         folder: {
-          'abc/def': (400, jsonEncode({'body': {'weblink': {'error': entry.key}}})),
+          'abc/def': (
+            400,
+            jsonEncode({
+              'body': {
+                'weblink': {'error': entry.key},
+              },
+            }),
+          ),
         },
         dispatcher: [],
       );

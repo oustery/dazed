@@ -32,7 +32,6 @@ class HostCheckResult {
 
   /// IP-адреса из DNS (до трёх): подменённый DNS виден сразу.
   final String ips;
-
 }
 
 /// Проверка одного хоста: DNS → TCP:443 → HTTPS GET (только корень).
