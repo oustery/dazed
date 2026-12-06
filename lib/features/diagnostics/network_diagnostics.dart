@@ -6,23 +6,28 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../design_system/tokens.dart';
+import '../../l10n/strings.dart';
 import '../../core/network/connect_factory.dart';
 import '../settings/application/settings_controller.dart';
 
 /// Диагностика сети «Проверить соединение».
 ///
 /// Зачем: на реальных устройствах «Проблема с сетью» может означать
-/// блокировку конкретного хоста оператором/VPN/DNS (замечено:
-/// cloud-api.yandex.net и api.github.com недоступны при работающем
-/// cloud.mail.ru). INTERNET-разрешение выдаётся при установке —
-/// рантайм-запросов для сети в Android не существует; эта проверка
-/// показывает, какой именно хост и на каком этапе не отвечает.
+/// блокировку конкретного хоста сетью/VPN/DNS, а может — дефект нашей
+/// фабрики подключений. Поэтому каждая проверка показывает:
+/// 1) IP-адреса, которые вернул DNS (видна ли подмена/блокировка DNS);
+/// 2) этап отказа (DNS → TCP:443 → HTTPS);
+/// 3) при отказе на HTTPS — повтор того же запроса БЕЗ фабрики
+///    подключений: если он проходит, причина была в приложении
+///    (AppHttpClient в таком случае сам переходит на простой клиент).
 class HostCheckResult {
   const HostCheckResult({
     required this.label,
     required this.ok,
     required this.detail,
     required this.ms,
+    this.ips = '',
+    this.plainDetail,
   });
 
   final String label;
@@ -31,6 +36,13 @@ class HostCheckResult {
   /// Человекочитаемый итог этапа проверки.
   final String detail;
   final int ms;
+
+  /// IP-адреса из DNS (до трёх): подменённый DNS виден сразу.
+  final String ips;
+
+  /// Итог повторного запроса без фабрики подключений (только при отказе
+  /// на этапе HTTPS).
+  final String? plainDetail;
 }
 
 /// Проверка одного хоста: DNS → TCP:443 → HTTPS GET (только корень).
@@ -39,17 +51,23 @@ Future<HostCheckResult> checkHost(
   String label,
   String host, {
   Duration timeout = const Duration(seconds: 8),
+  Strings? s,
 }) async {
   final stopwatch = Stopwatch()..start();
+  var ips = '';
 
-  HostCheckResult fail(String detail) => HostCheckResult(
+  HostCheckResult fail(String detail, {String? plainDetail}) => HostCheckResult(
     label: label,
     ok: false,
     detail: detail,
     ms: stopwatch.elapsedMilliseconds,
+    ips: ips,
+    plainDetail: plainDetail,
   );
 
-  // 1. DNS.
+  String describe(Object e) => e.toString().split(', uri').first;
+
+  // 1. DNS — важно увидеть сами адреса: подменённый DNS виден сразу.
   final List<InternetAddress> addresses;
   try {
     addresses = await InternetAddress.lookup(
@@ -57,13 +75,16 @@ Future<HostCheckResult> checkHost(
       type: InternetAddressType.any,
     ).timeout(timeout);
   } on TimeoutException {
-    return fail('DNS: таймаут');
+    return fail(s?.diagDnsFail ?? 'DNS: таймаут');
   } on SocketException catch (e) {
-    return fail('DNS: не отвечает (${e.osError?.message ?? e.message})');
+    return fail(
+      '${s?.diagDnsFail ?? 'DNS: не отвечает'} (${e.osError?.message ?? e.message})',
+    );
   } catch (e) {
-    return fail('DNS: $e');
+    return fail(describe(e));
   }
-  if (addresses.isEmpty) return fail('DNS: нет адресов');
+  if (addresses.isEmpty) return fail(s?.diagDnsFail ?? 'DNS: нет адресов');
+  ips = addresses.take(3).map((a) => a.address).join(', ');
 
   // 2. TCP:443 — тем же IPv4-first порядком, что и в приложении.
   try {
@@ -71,50 +92,75 @@ Future<HostCheckResult> checkHost(
     final socket = await task.socket.timeout(timeout);
     socket.destroy();
   } on TimeoutException {
-    return fail('Подключение: таймаут');
+    return fail('TCP: таймаут · IP $ips');
   } on SocketException catch (e) {
-    return fail('Подключение: отклонено (${e.osError?.message ?? e.message})');
+    return fail(
+      'TCP: отклонено · IP $ips (${e.osError?.message ?? e.message})',
+    );
   } catch (e) {
-    return fail('Подключение: $e');
+    return fail('TCP: ${describe(e)} · IP $ips');
   }
 
-  // 3. HTTPS GET корня: TLS + первый ответ. Диагностический клиент — без
-  // белых списков приложения, читается только корень хоста.
+  // 3. HTTPS GET корня с фабрикой подключений (как в приложении).
+  String httpsError;
+  try {
+    final response = await _httpsGet(host, timeout, useFactory: true);
+    return HostCheckResult(
+      label: label,
+      // Любой HTTP-ответ означает достижимость хоста (даже 403/404).
+      ok: true,
+      detail: 'HTTPS ${response.statusCode} · IP $ips',
+      ms: stopwatch.elapsedMilliseconds,
+      ips: ips,
+    );
+  } on Exception catch (e) {
+    httpsError = describe(e);
+  } catch (e) {
+    httpsError = describe(e);
+  }
+
+  // 4. Отказ на HTTPS: изоляция причины — тот же запрос БЕЗ фабрики.
+  //    Успех простого клиента = дефект фабрики подключений приложения
+  //    (AppHttpClient при таком исходе сам переходит на простой клиент).
+  //    Тот же отказ = сеть блокирует хост (DPI/VPN/DNS), приложение
+  //    ни при чём.
+  final plain = await _plainProbe(host, timeout, s);
+  return fail(
+    '${s?.diagHttpsFail ?? 'HTTPS'}: $httpsError · IP $ips',
+    plainDetail: plain,
+  );
+}
+
+Future<HttpClientResponse> _httpsGet(
+  String host,
+  Duration timeout, {
+  required bool useFactory,
+}) async {
   HttpClient? client;
   try {
-    client = HttpClient()
-      ..connectionFactory = connectIpv4First
-      ..connectionTimeout = timeout;
+    client = HttpClient()..connectionTimeout = timeout;
+    if (useFactory) client.connectionFactory = connectIpv4First;
     final request = await client.getUrl(Uri.https(host, '/')).timeout(timeout);
     request.headers.set('User-Agent', 'Dazed-diagnostics');
     final response = await request.close().timeout(timeout);
     await response.drain<void>();
-    final status = response.statusCode;
-    return HostCheckResult(
-      label: label,
-      // Любой HTTP-ответ означает достижимость хоста (даже 403/404).
-      ok: status > 0 && status < 500,
-      detail: 'HTTPS $status',
-      ms: stopwatch.elapsedMilliseconds,
-    );
-  } on TimeoutException {
-    return fail('HTTPS: таймаут');
-  } on HandshakeException {
-    return fail('HTTPS: ошибка TLS (проверьте дату на устройстве)');
-  } on SocketException catch (e) {
-    return fail('HTTPS: ${e.osError?.message ?? e.message}');
-  } catch (e) {
-    return fail('HTTPS: $e');
+    return response;
   } finally {
     client?.close(force: true);
   }
 }
 
-Future<List<HostCheckResult>> runDiagnostics() => Future.wait([
-  checkHost('Яндекс Диск', 'cloud-api.yandex.net'),
-  checkHost('Облако Mail.ru', 'cloud.mail.ru'),
-  checkHost('GitHub (обновления)', 'api.github.com'),
-]);
+Future<String> _plainProbe(String host, Duration timeout, Strings? s) async {
+  try {
+    final response = await _httpsGet(host, timeout, useFactory: false);
+    return (s?.diagPlainOk ?? 'без фабрики: OK').replaceAll(
+      '{status}',
+      '${response.statusCode}',
+    );
+  } catch (_) {
+    return s?.diagPlainFail ?? 'без фабрики: та же ошибка';
+  }
+}
 
 /// Диалог диагностики: строки по хостам, итог последней ошибки приложения
 /// (обезличенной — только тип и деталь, без ссылок).
@@ -133,6 +179,12 @@ class _NetworkDiagnosticsDialogState
   List<HostCheckResult?> _results = const [null, null, null];
   bool _running = true;
 
+  static const _hosts = [
+    'cloud-api.yandex.net',
+    'cloud.mail.ru',
+    'api.github.com',
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -144,11 +196,12 @@ class _NetworkDiagnosticsDialogState
       _running = true;
       _results = const [null, null, null];
     });
+    final s = ref.read(stringsProvider);
     // Каждый хост проверяется независимо: недоступный не тормозит соседей.
     final checks = [
-      checkHost('Яндекс Диск', 'cloud-api.yandex.net'),
-      checkHost('Облако Mail.ru', 'cloud.mail.ru'),
-      checkHost('GitHub (обновления)', 'api.github.com'),
+      checkHost(s.diagHostYandex, _hosts[0], s: s),
+      checkHost(s.diagHostMail, _hosts[1], s: s),
+      checkHost(s.diagHostGitHub, _hosts[2], s: s),
     ];
     unawaited(checks[0].then((r) => _mountedSet(0, r)));
     unawaited(checks[1].then((r) => _mountedSet(1, r)));
@@ -173,31 +226,32 @@ class _NetworkDiagnosticsDialogState
     return AlertDialog(
       icon: const Icon(Icons.network_check_outlined),
       title: Text(s.diagTitle),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var i = 0; i < _results.length; i++)
-            _hostRow(context, _results[i]),
-          const SizedBox(height: Ds.s12),
-          Text(
-            s.diagHint,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          if (widget.lastError != null && widget.lastError!.isNotEmpty) ...[
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final result in _results) _hostRow(context, result),
             const SizedBox(height: Ds.s12),
             Text(
-              '${s.diagLastError}: ${widget.lastError}',
+              s.diagHint,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.outline,
-                fontFamily: 'monospace',
-                fontSize: 11,
+                color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
+            if (widget.lastError != null && widget.lastError!.isNotEmpty) ...[
+              const SizedBox(height: Ds.s12),
+              Text(
+                '${s.diagLastError}: ${widget.lastError}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.outline,
+                  fontFamily: 'monospace',
+                  fontSize: 11,
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
       actions: [
         TextButton(
@@ -213,11 +267,13 @@ class _NetworkDiagnosticsDialogState
   }
 
   Widget _hostRow(BuildContext context, HostCheckResult? result) {
+    final s = ref.watch(stringsProvider);
     final theme = Theme.of(context);
     final label = result?.label ?? '…';
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
             width: 28,
@@ -245,7 +301,7 @@ class _NetworkDiagnosticsDialogState
                 Text(label, style: theme.textTheme.bodyMedium),
                 Text(
                   result == null
-                      ? ref.watch(stringsProvider).diagChecking
+                      ? s.diagChecking
                       : '${result.detail} · ${result.ms} мс',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: result == null || result.ok
@@ -253,6 +309,13 @@ class _NetworkDiagnosticsDialogState
                         : theme.colorScheme.error,
                   ),
                 ),
+                if (result?.plainDetail != null)
+                  Text(
+                    result!.plainDetail!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
               ],
             ),
           ),

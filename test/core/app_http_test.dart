@@ -179,6 +179,70 @@ void main() {
       expect(errorFromHttpStatus(400), isA<InvalidLinkError>());
     });
   });
+  group('AppHttpClient: фоллбек без фабрики подключений', () {
+    test(
+      'транспортный сбой -> одна попытка простым клиентом -> успех',
+      () async {
+        final client = AppHttpClient(
+          client: FailThenOkClient(
+            failures: 1,
+            bodies: {
+              'https://cloud-api.yandex.net/v1/disk/public/resources': 'ok',
+            },
+          ),
+          plainClient: FailThenOkClient(
+            failures: 0,
+            bodies: {
+              'https://cloud-api.yandex.net/v1/disk/public/resources': 'ok',
+            },
+          ),
+          hostValidator: (_) => true,
+        );
+        final resp = await client.get(
+          Uri.parse('https://cloud-api.yandex.net/v1/disk/public/resources'),
+        );
+        expect(resp.status, 200);
+        expect(resp.bodyText, 'ok');
+        client.close();
+      },
+    );
+
+    test(
+      'после успешного фоллбека дальнейшие запросы идут простым клиентом',
+      () async {
+        final plain = FailThenOkClient(failures: 0, bodies: {});
+        final client = AppHttpClient(
+          client: FailThenOkClient(
+            failures: 1,
+            bodies: {
+              'https://cloud-api.yandex.net/a': 'first',
+              'https://cloud-api.yandex.net/b': 'second',
+            },
+          ),
+          plainClient: plain,
+          hostValidator: (_) => true,
+        );
+        await client.get(Uri.parse('https://cloud-api.yandex.net/a'));
+        await client.get(Uri.parse('https://cloud-api.yandex.net/b'));
+        // Фабричный клиент больше не используется после успешного фоллбека.
+        expect(plain.calls, 2);
+        client.close();
+      },
+    );
+
+    test('обе попытки падают -> наружу уходит сетевая ошибка', () async {
+      final client = AppHttpClient(
+        client: FailThenOkClient(failures: 99, bodies: const {}),
+        plainClient: FailThenOkClient(failures: 99, bodies: const {}),
+        hostValidator: (_) => true,
+      );
+      await expectLater(
+        client.get(Uri.parse('https://cloud-api.yandex.net/x')),
+        throwsA(isA<NetworkError>().having((e) => e.code, 'code', 'network')),
+      );
+      client.close();
+    });
+  });
 }
 
 /// Простой mock-клиент с картой редиректов и финальных ответов.
@@ -212,4 +276,27 @@ class MockRedirectClient extends http.BaseClient {
 
   @override
   void close() {}
+}
+
+class FailThenOkClient extends http.BaseClient {
+  FailThenOkClient({required this.failures, required this.bodies});
+
+  /// Сколько раз ответить транспортной ошибкой.
+  final int failures;
+  final Map<String, String> bodies;
+  int calls = 0;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    calls++;
+    if (calls <= failures) {
+      throw const NetworkError('transport: SocketException');
+    }
+    final body = bodies[request.url.toString()] ?? '';
+    return http.StreamedResponse(
+      Stream.value(body.codeUnits),
+      200,
+      headers: {'content-type': 'text/plain'},
+    );
+  }
 }

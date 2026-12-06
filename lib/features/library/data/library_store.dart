@@ -22,10 +22,14 @@ class LibraryStore {
       final text = await _file.readAsString();
       final decoded = jsonDecode(text);
       if (decoded is! List) return const [];
+      // growable: true — контроллер сортирует список на месте; прежний
+      // growable: false ронял build() с «Unsupported operation: Cannot
+      // modify an unmodifiable list» (скриншот v0.1.4), а баннер при этом
+      // выглядел как сетевая ошибка.
       return decoded
           .whereType<Map<String, dynamic>>()
           .map(LinkSource.fromJson)
-          .toList(growable: false);
+          .toList();
     } on FormatException {
       // Повреждённый файл не должен валить приложение: начинаем с пустой
       // библиотеки (пользовательские ссылки остаются в резервной копии ниже).

@@ -25,15 +25,49 @@ class HttpStatusException implements Exception {
 class AppHttpClient {
   AppHttpClient({
     http.Client? client,
+    http.Client? plainClient,
     UrlGuard? guard,
     this.userAgent = 'Dazed/0.1.0 (public cloud links library)',
     this.maxRedirects = 5,
     bool Function(Uri uri)? hostValidator,
   }) : client = client ?? _defaultClient(),
        guard = guard ?? const UrlGuard(),
-       _hostValidator = hostValidator;
+       _hostValidator = hostValidator,
+       _plainClient = plainClient;
 
   final http.Client client;
+
+  /// Клиент без фабрики подключений и флаг «фабрика вредит».
+  ///
+  /// Зачем: connectIpv4First лечил зависший IPv6, но на устройствах
+  /// v0.1.4 (скриншоты диагностики) HTTPS-запросы рвались после
+  /// TCP-подключения. Диагностика теперь изолирует причину (повтор без
+  /// фабрики), а здесь — самоисцеление: если простой клиент дошёл до
+  /// ответа там, где фабричный получил транспортный сбой, все дальнейшие
+  /// запросы идут без фабрики (белые списки и проверки редиректов не
+  /// меняются — меняется только способ открыть TCP).
+  http.Client? _plainClient;
+  bool _plainPreferred = false;
+
+  static http.Client _defaultPlainClient() {
+    final inner = HttpClient()..idleTimeout = const Duration(seconds: 30);
+    return IOClient(inner);
+  }
+
+  http.Client _ensurePlainClient() {
+    _plainClient ??= _defaultPlainClient();
+    return _plainClient!;
+  }
+
+  /// Новая копия запроса: пакет:http не позволяет отправить объект дважды.
+  http.Request _cloneRequest(http.Request r) {
+    final c = http.Request(r.method, r.url)
+      ..followRedirects = r.followRedirects
+      ..maxRedirects = r.maxRedirects
+      ..headers.addAll(r.headers);
+    if (r.bodyBytes.isNotEmpty) c.bodyBytes = r.bodyBytes;
+    return c;
+  }
 
   /// Дефолтный клиент: IPv4-first подключение с бюджетом на адрес.
   /// Лечит «молча» отброшенный IPv6 на мобильных сетях (см. connect_factory).
@@ -96,6 +130,41 @@ class AppHttpClient {
     required Map<String, String> headers,
     required Duration timeout,
   }) async {
+    if (_plainPreferred) {
+      return _sendGuardedWith(
+        _cloneRequest(request),
+        headers,
+        timeout,
+        _ensurePlainClient(),
+      );
+    }
+    try {
+      return await _sendGuardedWith(request, headers, timeout, client);
+    } on NetworkError catch (e) {
+      // Транспортный сбой фабричного клиента: одна попытка простым.
+      final detail = e.detail ?? '';
+      final transportish =
+          detail.startsWith('transport:') || detail == 'timeout';
+      if (!transportish) rethrow;
+      final plainResponse = await _sendGuardedWith(
+        _cloneRequest(request),
+        headers,
+        timeout,
+        _ensurePlainClient(),
+      );
+      // Простой клиент дошёл — фабрика подтверждённо вредит на этом
+      // устройстве: остальные запросы сразу идут без неё.
+      _plainPreferred = true;
+      return plainResponse;
+    }
+  }
+
+  Future<http.StreamedResponse> _sendGuardedWith(
+    http.Request request,
+    Map<String, String> headers,
+    Duration timeout,
+    http.Client client,
+  ) async {
     if (!hostAllowed(request.url)) {
       throw const InvalidLinkError('host-not-allowed');
     }

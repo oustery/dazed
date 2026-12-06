@@ -122,6 +122,12 @@ void main() {
       expect(s.diagChecking, isNotEmpty);
       expect(s.diagHint, isNotEmpty);
       expect(s.diagAction, isNotEmpty);
+      expect(s.diagHostYandex, isNotEmpty);
+      expect(s.diagHostMail, isNotEmpty);
+      expect(s.diagHostGitHub, isNotEmpty);
+      expect(s.diagDnsFail, isNotEmpty);
+      expect(s.diagPlainOk, isNotEmpty);
+      expect(s.diagPlainFail, isNotEmpty);
       expect(s.notifDownloadDoneTitle, isNotEmpty);
     }
   });

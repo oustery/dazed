@@ -35,8 +35,8 @@ class LibraryController extends AsyncNotifier<LibraryState> {
   @override
   Future<LibraryState> build() async {
     _store = ref.read(libraryStoreProvider);
-    final sources = await _store!.load();
-    sources.sort(_byFavoriteThenAdded);
+    // Защитная копия: хранилище может вернуть фиксированный список.
+    final sources = [...await _store!.load()]..sort(_byFavoriteThenAdded);
     return LibraryState(sources: sources, storeReady: true);
   }
 

@@ -187,6 +187,13 @@ class Strings {
   String get diagHint => get('diagHint');
   String get diagLastError => get('diagLastError');
   String get diagAction => get('diagAction');
+  String get diagHostYandex => get('diagHostYandex');
+  String get diagHostMail => get('diagHostMail');
+  String get diagHostGitHub => get('diagHostGitHub');
+  String get diagDnsFail => get('diagDnsFail');
+  String get diagHttpsFail => get('diagHttpsFail');
+  String get diagPlainOk => get('diagPlainOk');
+  String get diagPlainFail => get('diagPlainFail');
   String get sectionAbout => get('sectionAbout');
   String get versionLabel => get('versionLabel');
   String get checkUpdates => get('checkUpdates');
@@ -437,6 +444,15 @@ const Map<String, String> _ru = {
       'Разрешение INTERNET выдаётся приложению при установке — запрашивать его в рантайме Android не позволяет. Если хост ниже недоступен, его блокирует сеть: VPN, частный DNS или оператор.',
   'diagLastError': 'Последняя ошибка',
   'diagAction': 'Проверить соединение',
+  'diagHostYandex': 'Яндекс Диск',
+  'diagHostMail': 'Облако Mail.ru',
+  'diagHostGitHub': 'GitHub (обновления)',
+  'diagDnsFail': 'DNS не отвечает',
+  'diagHttpsFail': 'HTTPS',
+  'diagPlainOk':
+      'без фабрики подключений: OK ({status}) — причина была в приложении, оно уже переключилось на прямой клиент',
+  'diagPlainFail':
+      'без фабрики подключений: та же ошибка — хост блокирует сеть, а не приложение',
   'sectionAbout': 'О приложении',
   'versionLabel': 'Версия',
   'checkUpdates': 'Проверить обновления',
@@ -639,6 +655,15 @@ const Map<String, String> _en = {
       'The INTERNET permission is granted at install time — Android has no runtime prompt for network access. If a host below is unreachable, your network blocks it: VPN, private DNS or the operator.',
   'diagLastError': 'Last error',
   'diagAction': 'Check connection',
+  'diagHostYandex': 'Yandex Disk',
+  'diagHostMail': 'Mail.ru Cloud',
+  'diagHostGitHub': 'GitHub (updates)',
+  'diagDnsFail': 'DNS not responding',
+  'diagHttpsFail': 'HTTPS',
+  'diagPlainOk':
+      'without connection factory: OK ({status}) — the cause was in the app, which has already switched to a direct client',
+  'diagPlainFail':
+      'without connection factory: same failure — the network blocks the host, not the app',
   'sectionAbout': 'About',
   'versionLabel': 'Version',
   'checkUpdates': 'Check for updates',
