@@ -111,6 +111,8 @@ class ErrorBanner extends StatelessWidget {
     this.onSecondary,
     this.secondaryLabel,
     this.secondaryIcon,
+    this.onDiagnostics,
+    this.diagnosticsLabel,
   });
 
   final String title;
@@ -123,6 +125,10 @@ class ErrorBanner extends StatelessWidget {
   final VoidCallback? onSecondary;
   final String? secondaryLabel;
   final IconData? secondaryIcon;
+
+  /// Действие «Проверить соединение» — сетевая диагностика по хостам.
+  final VoidCallback? onDiagnostics;
+  final String? diagnosticsLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -168,6 +174,12 @@ class ErrorBanner extends StatelessWidget {
                     onPressed: onSecondary,
                     icon: Icon(secondaryIcon ?? Icons.open_in_new_outlined),
                     label: Text(secondaryLabel ?? 'OK'),
+                  ),
+                if (onDiagnostics != null)
+                  TextButton.icon(
+                    onPressed: onDiagnostics,
+                    icon: const Icon(Icons.network_check_outlined),
+                    label: Text(diagnosticsLabel ?? 'OK'),
                   ),
               ],
             ),

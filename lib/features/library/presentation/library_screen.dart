@@ -9,6 +9,7 @@ import '../../../design_system/components.dart';
 import '../../../design_system/tokens.dart';
 import '../../../l10n/strings.dart';
 import '../../settings/application/settings_controller.dart';
+import '../../diagnostics/network_diagnostics.dart';
 import '../../updates/presentation/update_flow.dart';
 import '../application/intent_receiver.dart';
 import '../application/library_controller.dart';
@@ -92,6 +93,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             icon: errorIconByCode(code),
             onRetry: () => ref.invalidate(libraryControllerProvider),
             retryLabel: s.retry,
+            onDiagnostics: () =>
+                showNetworkDiagnostics(context, ref, lastError: e),
+            diagnosticsLabel: s.diagAction,
           );
         },
         data: (state) {

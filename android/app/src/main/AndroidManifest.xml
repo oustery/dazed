@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Сеть: работа с публичными API провайдеров -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Уведомления о завершённых загрузках (Android 13+ запрашивает
+         разрешение в рантайме при первом запуске) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Установка подписанного APK обновления (только GitHub-дистрибуция,
          установка всегда подтверждается пользователем в системном UI) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />

@@ -116,6 +116,16 @@ void main() {
     expect(errorIconByCode('mystery-code'), Icons.error_outline);
   });
 
+  test('Строки диагностики и уведомлений присутствуют в обоих локалях', () {
+    for (final s in [Strings.ru, Strings.en]) {
+      expect(s.diagTitle, isNotEmpty);
+      expect(s.diagChecking, isNotEmpty);
+      expect(s.diagHint, isNotEmpty);
+      expect(s.diagAction, isNotEmpty);
+      expect(s.notifDownloadDoneTitle, isNotEmpty);
+    }
+  });
+
   test('Единицы размеров файлов локализуются', () {
     const ru = FileSizeFormat(
       bytes: 'Б',

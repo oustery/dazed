@@ -12,6 +12,7 @@ import '../../../design_system/components.dart';
 import '../../../design_system/tokens.dart';
 import '../../../l10n/strings.dart';
 import '../../../providers/contract/cloud_provider.dart';
+import '../../diagnostics/network_diagnostics.dart';
 import '../../downloads/application/downloads_controller.dart';
 import '../../settings/application/settings_controller.dart';
 import '../../library/application/library_controller.dart';
@@ -170,6 +171,9 @@ class _ErrorView extends ConsumerWidget {
       message: body,
       onRetry: () => ref.invalidate(folderControllerProvider(sourceId)),
       retryLabel: s.retry,
+      onDiagnostics: () =>
+          showNetworkDiagnostics(context, ref, lastError: error),
+      diagnosticsLabel: s.diagAction,
       onSecondary: () => context.go(
         '/add?url=${Uri.encodeComponent(_sourceUrlOrEmpty(context, ref))}',
       ),
@@ -294,6 +298,9 @@ class _FolderBodyState extends ConsumerState<_FolderBody> {
                 .read(folderControllerProvider(widget.sourceId).notifier)
                 .loadMore(),
             retryLabel: s.retry,
+            onDiagnostics: () =>
+                showNetworkDiagnostics(context, ref, lastError: state.error),
+            diagnosticsLabel: s.diagAction,
           ),
         // Список / сетка
         Expanded(

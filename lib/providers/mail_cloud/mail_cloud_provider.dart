@@ -124,6 +124,13 @@ class MailCloudProvider implements CloudProvider {
     );
     final text = resp.bodyText;
     if (resp.status != 200) {
+      // 400 без JSON-конверта — бот-защита или изменение API: ссылка уже
+      // распознана на предыдущем шаге (detect), и «не удалось распознать»
+      // было бы ложью. Только явные признаки в JSON-конверте (ниже)
+      // означают проблему самой ссылки.
+      if (resp.status == 400) {
+        throw const ProviderChangedError('folder-http-400');
+      }
       throw mapProviderError(
         status: resp.status,
         body: text,
@@ -221,6 +228,10 @@ class MailCloudProvider implements CloudProvider {
       () => http.get(uri, headers: _jsonHeaders()),
     );
     if (resp.status != 200) {
+      // Диспетчер не судит о ссылке: 400 — бот-защита/смена API.
+      if (resp.status == 400) {
+        throw const ProviderChangedError('dispatcher-http-400');
+      }
       throw mapProviderError(
         status: resp.status,
         body: resp.bodyText,

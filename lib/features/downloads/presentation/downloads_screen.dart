@@ -8,6 +8,7 @@ import '../../../design_system/components.dart';
 import '../../../core/errors/app_error.dart';
 import '../../../l10n/strings.dart';
 import '../../settings/application/settings_controller.dart';
+import '../../diagnostics/network_diagnostics.dart';
 import '../application/downloads_controller.dart';
 import '../domain/download_task.dart';
 
@@ -68,6 +69,9 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
             icon: errorIconByCode(code),
             onRetry: () => ref.invalidate(downloadsControllerProvider),
             retryLabel: s.retry,
+            onDiagnostics: () =>
+                showNetworkDiagnostics(context, ref, lastError: e),
+            diagnosticsLabel: s.diagAction,
           );
         },
         data: (state) {

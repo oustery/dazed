@@ -1,9 +1,17 @@
 package io.github.oustery.dazed
 
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.PackageManagerCompat
 import androidx.core.content.pm.PackageInfoCompat
@@ -26,7 +34,12 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val EXPORT_REQUEST_CODE = 4201
+        private const val NOTIF_REQUEST_CODE = 4202
+        private const val DOWNLOAD_CHANNEL_ID = "downloads"
+        private const val DOWNLOAD_NOTIF_ID = 4301
     }
+
+    private var notifResult: MethodChannel.Result? = null
 
     /// SAF «Сохранить в…»: ACTION_CREATE_DOCUMENT через классический
     /// startActivityForResult (FlutterActivity не является
@@ -38,6 +51,55 @@ class MainActivity : FlutterActivity() {
             putExtra(Intent.EXTRA_TITLE, fileName)
         }
         startActivityForResult(intent, EXPORT_REQUEST_CODE)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != NOTIF_REQUEST_CODE) return
+        val granted = grantResults.isNotEmpty() &&
+            grantResults[0] == PackageManager.PERMISSION_GRANTED
+        notifResult?.success(granted)
+        notifResult = null
+    }
+
+    /// Уведомление о завершённой загрузке. Тихий отказ при отсутствии
+    /// разрешения (Android 13+) — уведомление просто не показывается.
+    private fun postDownloadNotification(title: String, body: String): Boolean = try {
+        val manager = NotificationManagerCompat.from(this)
+        if (!manager.areNotificationsEnabled()) {
+            false
+        } else {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                manager.createNotificationChannel(
+                    NotificationChannel(
+                        DOWNLOAD_CHANNEL_ID,
+                        "Загрузки",
+                        NotificationManager.IMPORTANCE_DEFAULT
+                    )
+                )
+            }
+            val launch = packageManager.getLaunchIntentForPackage(packageName)
+            val pending = PendingIntent.getActivity(
+                this, 0, launch,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            val notification = NotificationCompat.Builder(this, DOWNLOAD_CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setAutoCancel(true)
+                .setContentIntent(pending)
+                .build()
+            manager.notify(DOWNLOAD_NOTIF_ID, notification)
+            true
+        }
+    } catch (e: Exception) {
+        false
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -101,6 +163,26 @@ class MainActivity : FlutterActivity() {
                         val path = call.argument<String>("path") ?: ""
                         val mime = call.argument<String>("mime") ?: "application/octet-stream"
                         result.success(shareFile(path, mime))
+                    }
+                    "requestNotificationPermission" -> {
+                        if (Build.VERSION.SDK_INT < 33 ||
+                            NotificationManagerCompat.from(this).areNotificationsEnabled()
+                        ) {
+                            result.success(true)
+                        } else {
+                            // Ответ придёт в onRequestPermissionsResult.
+                            notifResult = result
+                            ActivityCompat.requestPermissions(
+                                this,
+                                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                                NOTIF_REQUEST_CODE
+                            )
+                        }
+                    }
+                    "notifyDownloadDone" -> {
+                        val title = call.argument<String>("title") ?: ""
+                        val body = call.argument<String>("body") ?: ""
+                        result.success(postDownloadNotification(title, body))
                     }
                     "exportFile" -> {
                         val path = call.argument<String>("path") ?: ""

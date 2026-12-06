@@ -192,6 +192,31 @@ void main() {
     );
   });
 
+  test('HTTP 400 (бот-защита) -> providerChanged, а не invalidLink', () async {
+    // Ссылка распознаётся (detect прошёл до resolve); ответ 400 без
+    // JSON-конверта означает бот-защиту или смену API. Прежний маппинг
+    // превращал 400 в InvalidLinkError и врал «Не удалось распознать
+    // ссылку» (реплика пользователя v0.1.3: cloud.mail.ru/public/...).
+    final provider = MailCloudProvider(
+      httpClient: AppHttpClient(client: MailMock(folder: {
+        'ckb9/L1P7LGCGo': (400, '<html>challenge</html>'),
+      }, dispatcher: [])),
+    );
+    final target = const UrlGuard().detect(
+      'https://cloud.mail.ru/public/ckb9/L1P7LGCGo',
+    )!;
+    await expectLater(
+      provider.resolve(target),
+      throwsA(
+        isA<ProviderChangedError>().having(
+          (e) => e.code,
+          'code',
+          'providerChanged',
+        ),
+      ),
+    );
+  });
+
   test('HTML вместо JSON -> ProviderChangedError', () async {
     final mock = MailMock(
       folder: {'oxLS/4ZnDN8UJw': (200, '<html>SPA</html>')},

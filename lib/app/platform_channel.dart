@@ -69,6 +69,35 @@ class DazedPlatform {
     }
   }
 
+  /// Разрешение на уведомления (Android 13+): системный диалог при первом
+  /// запуске. На старых Android разрешение выдаётся при установке — true.
+  static Future<bool> requestNotificationPermission() async {
+    try {
+      return await _channel.invokeMethod<bool>(
+            'requestNotificationPermission',
+          ) ??
+          false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  /// Уведомление о завершённой загрузке. false — разрешение не выдано.
+  static Future<bool> notifyDownloadDone({
+    required String title,
+    required String body,
+  }) async {
+    try {
+      return await _channel.invokeMethod<bool>('notifyDownloadDone', {
+            'title': title,
+            'body': body,
+          }) ??
+          false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   /// Запуск системного установщика для подписанного APK.
   /// Возвращает false, если разрешение на установку не выдано.
   static Future<bool> installApk(String absolutePath) async {

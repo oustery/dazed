@@ -181,6 +181,12 @@ class Strings {
   String get filterFailed => get('filterFailed');
   String get clearSearchTooltip => get('clearSearchTooltip');
   String get snackbarOpen => get('snackbarOpen');
+  String get notifDownloadDoneTitle => get('notifDownloadDoneTitle');
+  String get diagTitle => get('diagTitle');
+  String get diagChecking => get('diagChecking');
+  String get diagHint => get('diagHint');
+  String get diagLastError => get('diagLastError');
+  String get diagAction => get('diagAction');
   String get sectionAbout => get('sectionAbout');
   String get versionLabel => get('versionLabel');
   String get checkUpdates => get('checkUpdates');
@@ -424,6 +430,13 @@ const Map<String, String> _ru = {
   'filterFailed': 'С ошибками',
   'clearSearchTooltip': 'Очистить поиск',
   'snackbarOpen': 'Открыть',
+  'notifDownloadDoneTitle': 'Загрузка завершена',
+  'diagTitle': 'Проверка соединения',
+  'diagChecking': 'Проверяем…',
+  'diagHint':
+      'Разрешение INTERNET выдаётся приложению при установке — запрашивать его в рантайме Android не позволяет. Если хост ниже недоступен, его блокирует сеть: VPN, частный DNS или оператор.',
+  'diagLastError': 'Последняя ошибка',
+  'diagAction': 'Проверить соединение',
   'sectionAbout': 'О приложении',
   'versionLabel': 'Версия',
   'checkUpdates': 'Проверить обновления',
@@ -619,6 +632,13 @@ const Map<String, String> _en = {
   'filterFailed': 'Failed',
   'clearSearchTooltip': 'Clear search',
   'snackbarOpen': 'Open',
+  'notifDownloadDoneTitle': 'Download finished',
+  'diagTitle': 'Connection check',
+  'diagChecking': 'Checking…',
+  'diagHint':
+      'The INTERNET permission is granted at install time — Android has no runtime prompt for network access. If a host below is unreachable, your network blocks it: VPN, private DNS or the operator.',
+  'diagLastError': 'Last error',
+  'diagAction': 'Check connection',
   'sectionAbout': 'About',
   'versionLabel': 'Version',
   'checkUpdates': 'Check for updates',

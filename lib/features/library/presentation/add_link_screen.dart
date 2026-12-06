@@ -9,6 +9,7 @@ import '../../../design_system/components.dart';
 import '../../../l10n/strings.dart';
 import '../../../providers/registry.dart';
 import '../../settings/application/settings_controller.dart';
+import '../../diagnostics/network_diagnostics.dart';
 import '../application/intent_receiver.dart';
 import '../application/library_controller.dart';
 
@@ -237,6 +238,14 @@ class _AddLinkScreenState extends ConsumerState<AddLinkScreen> {
                   }
                 },
                 child: Text(s.openProviderPage),
+              ),
+            if (errorCode == 'network' || errorCode == 'providerChanged')
+              TextButton(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  showNetworkDiagnostics(context, ref, lastError: errorCode);
+                },
+                child: Text(s.diagAction),
               ),
             TextButton(
               onPressed: () => Navigator.of(context).pop(),

@@ -236,6 +236,14 @@ class DownloadsController extends AsyncNotifier<DownloadsState> {
           speedBytesPerSec: 0,
         ),
       );
+      // Системное уведомление о готовом файле (если разрешение выдано;
+      // при отказе Android 13+ тихо не показывает его).
+      unawaited(
+        DazedPlatform.notifyDownloadDone(
+          title: ref.read(stringsProvider).notifDownloadDoneTitle,
+          body: task.fileName,
+        ),
+      );
     } on PausedSignal {
       await _update(
         id,
