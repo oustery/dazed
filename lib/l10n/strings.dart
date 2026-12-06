@@ -168,6 +168,9 @@ class Strings {
   String get clearCache => get('clearCache');
   String get cacheCleared => get('cacheCleared');
   String get cacheSizeLabel => get('cacheSizeLabel');
+  String get clearCacheDesc => get('clearCacheDesc');
+  String get autoUpdateTitle => get('autoUpdateTitle');
+  String get errGenericBody => get('errGenericBody');
   String get sectionAbout => get('sectionAbout');
   String get versionLabel => get('versionLabel');
   String get checkUpdates => get('checkUpdates');
@@ -231,7 +234,7 @@ const Map<String, String> _ru = {
   'providerMail': 'Облако Mail.ru',
   'tagExperimental': 'экспериментально',
 
-  'addTitle': 'Добавить публичную ссылку',
+  'addTitle': 'Добавить ссылку',
   'addUrlHint': 'Публичная ссылка (https://…)',
   'addNameHint': 'Название (необязательно)',
   'addNoteHint': 'Заметка (необязательно)',
@@ -274,6 +277,7 @@ const Map<String, String> _ru = {
   'errProviderChangedTitle': 'Провайдер изменил ответы',
   'errProviderChangedBody':
       'Сервис отвечает нестандартно — возможно, изменился интерфейс. Мы уже обрабатываем такие случаи в новых версиях.',
+  'errGenericBody': 'Что-то пошло не так. Повторите попытку позже.',
   'errStorageTitle': 'Проблема с хранилищем',
   'errStorageBody':
       'Недостаточно места или хранилище недоступно. Проверьте свободное место в настройках.',
@@ -342,7 +346,7 @@ const Map<String, String> _ru = {
   'themeLight': 'Светлая',
   'themeDark': 'Тёмная',
   'languageLabel': 'Язык',
-  'languageSystem': 'Системный',
+  'languageSystem': 'Авто',
   'sectionNetwork': 'Сеть',
   'wifiOnly': 'Загрузки только по Wi-Fi',
   'wifiOnlyDesc': 'Мобильный трафик не расходуется: задачи ждут Wi-Fi.',
@@ -352,9 +356,11 @@ const Map<String, String> _ru = {
   'clearCache': 'Очистить кеш',
   'cacheCleared': 'Кеш очищен',
   'cacheSizeLabel': 'Кеш сейчас',
+  'clearCacheDesc': 'Размер кеша — справа. Нажмите, чтобы очистить.',
   'sectionAbout': 'О приложении',
   'versionLabel': 'Версия',
   'checkUpdates': 'Проверить обновления',
+  'autoUpdateTitle': 'Обновлять автоматически',
   'updatesDesc':
       'Проверяется последний релиз на GitHub. Установка только с вашего согласия.',
   'privacyNote':
@@ -418,7 +424,7 @@ const Map<String, String> _en = {
   'providerMail': 'Mail.ru Cloud',
   'tagExperimental': 'experimental',
 
-  'addTitle': 'Add public link',
+  'addTitle': 'Add link',
   'addUrlHint': 'Public link (https://…)',
   'addNameHint': 'Name (optional)',
   'addNoteHint': 'Note (optional)',
@@ -461,6 +467,7 @@ const Map<String, String> _en = {
   'errProviderChangedTitle': 'Provider changed its responses',
   'errProviderChangedBody':
       'The service responds in an unexpected way — the interface may have changed. Newer versions handle such cases.',
+  'errGenericBody': 'Something went wrong. Please try again later.',
   'errStorageTitle': 'Storage problem',
   'errStorageBody':
       'Not enough space or storage unavailable. Check free space in settings.',
@@ -528,7 +535,7 @@ const Map<String, String> _en = {
   'themeLight': 'Light',
   'themeDark': 'Dark',
   'languageLabel': 'Language',
-  'languageSystem': 'System',
+  'languageSystem': 'Auto',
   'sectionNetwork': 'Network',
   'wifiOnly': 'Download over Wi-Fi only',
   'wifiOnlyDesc': 'Mobile data is not used: tasks wait for Wi-Fi.',
@@ -538,9 +545,11 @@ const Map<String, String> _en = {
   'clearCache': 'Clear cache',
   'cacheCleared': 'Cache cleared',
   'cacheSizeLabel': 'Current cache',
+  'clearCacheDesc': 'Cache size is on the right. Tap to clear.',
   'sectionAbout': 'About',
   'versionLabel': 'Version',
   'checkUpdates': 'Check for updates',
+  'autoUpdateTitle': 'Auto check for updates',
   'updatesDesc':
       'Checks the latest GitHub release. Installation only with your consent.',
   'privacyNote':
@@ -568,4 +577,19 @@ const Map<String, String> _en = {
   'unitGb': 'GB',
   'unitTb': 'TB',
   'perSecond': '/s',
+};
+
+/// Заголовок и текст ошибки по её коду — единый маппинг для экранов.
+/// Неизвестные коды показываются как общая ошибка, не как «сеть».
+(String, String) errorMessageByCode(String code, Strings s) => switch (code) {
+  'invalidLink' => (s.errInvalidLinkTitle, s.errInvalidLinkBody),
+  'notFound' => (s.errNotFoundTitle, s.errNotFoundBody),
+  'accessDenied' => (s.errAccessDeniedTitle, s.errAccessDeniedBody),
+  'passwordRequired' => (s.errPasswordTitle, s.errPasswordBody),
+  'rateLimited' => (s.errRateLimitedTitle, s.errRateLimitedBody),
+  'network' => (s.errNetworkTitle, s.errNetworkBody),
+  'unsupported' => (s.errUnsupportedTitle, s.errUnsupportedBody),
+  'providerChanged' => (s.errProviderChangedTitle, s.errProviderChangedBody),
+  'storage' => (s.errStorageTitle, s.errStorageBody),
+  _ => (s.errorTitle, s.errGenericBody),
 };

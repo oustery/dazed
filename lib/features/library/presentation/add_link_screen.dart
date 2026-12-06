@@ -230,18 +230,8 @@ class _AddLinkScreenState extends ConsumerState<AddLinkScreen> {
     );
   }
 
-  (String, String) _errorMessage(String code, Strings s) => switch (code) {
-    'invalidLink' => (s.errInvalidLinkTitle, s.errInvalidLinkBody),
-    'notFound' => (s.errNotFoundTitle, s.errNotFoundBody),
-    'accessDenied' => (s.errAccessDeniedTitle, s.errAccessDeniedBody),
-    'passwordRequired' => (s.errPasswordTitle, s.errPasswordBody),
-    'rateLimited' => (s.errRateLimitedTitle, s.errRateLimitedBody),
-    'network' => (s.errNetworkTitle, s.errNetworkBody),
-    'unsupported' => (s.errUnsupportedTitle, s.errUnsupportedBody),
-    'providerChanged' => (s.errProviderChangedTitle, s.errProviderChangedBody),
-    'storage' => (s.errStorageTitle, s.errStorageBody),
-    _ => (s.errNetworkTitle, s.errNetworkBody),
-  };
+  (String, String) _errorMessage(String code, Strings s) =>
+      errorMessageByCode(code, s);
 }
 
 class _ProviderStatus extends StatelessWidget {

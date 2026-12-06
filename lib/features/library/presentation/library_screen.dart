@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/errors/app_error.dart';
 import '../../../core/security/url_guard.dart';
 import '../../../design_system/components.dart';
 import '../../../l10n/strings.dart';
@@ -70,12 +71,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       ),
       body: library.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => ErrorBanner(
-          title: s.errorTitle,
-          message: s.errStorageBody,
-          onRetry: () => ref.invalidate(libraryControllerProvider),
-          retryLabel: s.retry,
-        ),
+        error: (e, _) {
+          // Текст по фактическому коду ошибки: раньше любая ошибка
+          // показывалась как «Недостаточно места» (скриншоты v0.1.1).
+          final code = e is AppError ? e.code : 'generic';
+          final (errTitle, errBody) = errorMessageByCode(code, s);
+          return ErrorBanner(
+            title: errTitle,
+            message: errBody,
+            onRetry: () => ref.invalidate(libraryControllerProvider),
+            retryLabel: s.retry,
+          );
+        },
         data: (state) {
           final sources = state.sources
               .where(

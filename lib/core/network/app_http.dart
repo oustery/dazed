@@ -1,11 +1,14 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 
 import '../errors/app_error.dart';
 import '../security/url_guard.dart';
+import 'connect_factory.dart';
 
 /// Классификация ошибки HTTP для retry-политики.
 class HttpStatusException implements Exception {
@@ -26,11 +29,22 @@ class AppHttpClient {
     this.userAgent = 'Dazed/0.1.0 (public cloud links library)',
     this.maxRedirects = 5,
     bool Function(Uri uri)? hostValidator,
-  }) : client = client ?? http.Client(),
+  }) : client = client ?? _defaultClient(),
        guard = guard ?? const UrlGuard(),
        _hostValidator = hostValidator;
 
   final http.Client client;
+
+  /// Дефолтный клиент: IPv4-first подключение с бюджетом на адрес.
+  /// Лечит «молча» отброшенный IPv6 на мобильных сетях (см. connect_factory).
+  /// В тестах подставляется MockClient — фабрика не используется.
+  static http.Client _defaultClient() {
+    final inner = HttpClient()
+      ..idleTimeout = const Duration(seconds: 30)
+      ..connectionFactory = connectIpv4First;
+    return IOClient(inner);
+  }
+
   final UrlGuard guard;
   final String userAgent;
   final int maxRedirects;

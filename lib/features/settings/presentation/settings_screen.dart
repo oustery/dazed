@@ -54,7 +54,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           ListTile(
             leading: const Icon(Icons.language_outlined),
-            title: Text(s.languageLabel),
+            // Заголовок не сжимается сегментами при крупном системном шрифте.
+            title: Text(
+              s.languageLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             trailing: SegmentedButton<AppLanguage>(
               segments: [
                 ButtonSegment(
@@ -83,26 +88,45 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             onChanged: (v) => controller.setWifiOnly(v),
           ),
           _SectionHeader(s.sectionStorage),
+          // Слайдер в подзаголовке: на узких экранах заголовок
+          // «Лимит кеша предпросмотров» не сжимается до вертикального
+          // переноса (скриншоты v0.1.1).
           ListTile(
             leading: const Icon(Icons.storage_outlined),
             title: Text(s.cacheLimit),
-            subtitle: Text(s.cacheLimitDesc),
-            trailing: SizedBox(
-              width: 150,
-              child: Slider(
-                min: 128,
-                max: 2048,
-                divisions: 15,
-                label: '${settings.cacheLimitMb} ${s.unitMb}',
-                value: settings.cacheLimitMb.toDouble(),
-                onChanged: (v) => controller.setCacheLimitMb(v.round()),
-              ),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(s.cacheLimitDesc),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Slider(
+                        min: 128,
+                        max: 2048,
+                        divisions: 15,
+                        label: '${settings.cacheLimitMb} ${s.unitMb}',
+                        value: settings.cacheLimitMb.toDouble(),
+                        onChanged: (v) => controller.setCacheLimitMb(v.round()),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 72,
+                      child: Text(
+                        '${settings.cacheLimitMb} ${s.unitMb}',
+                        style: theme.textTheme.bodyMedium,
+                        textAlign: TextAlign.right,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
           ListTile(
             leading: const Icon(Icons.cleaning_services_outlined),
             title: Text(s.clearCache),
-            subtitle: Text(s.cacheSizeLabel),
+            subtitle: Text(s.clearCacheDesc),
             trailing: FutureBuilder<int>(
               future: _cacheSize(),
               builder: (context, snapshot) => Text(
@@ -125,7 +149,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           _SectionHeader(s.sectionAbout),
           SwitchListTile(
             secondary: const Icon(Icons.system_update_outlined),
-            title: Text(s.checkUpdates),
+            // Не дублируем название кнопки «Проверить обновления» ниже.
+            title: Text(s.autoUpdateTitle),
             subtitle: Text(s.updatesDesc),
             value: settings.autoUpdateCheck,
             onChanged: (v) => controller.setAutoUpdateCheck(v),
@@ -145,11 +170,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ListTile(
             leading: const Icon(Icons.privacy_tip_outlined),
             title: Text(s.licensesLabel),
-            onTap: () => showLicensePage(
-              context: context,
-              applicationName: s.appName,
-              applicationVersion: '0.1.0',
-            ),
+            // Версия фактическая, а не зашитая константой.
+            onTap: () async {
+              final version = await DazedPlatform.installedVersionName();
+              if (!context.mounted) return;
+              showLicensePage(
+                context: context,
+                applicationName: s.appName,
+                applicationVersion: version,
+              );
+            },
           ),
           Padding(
             padding: const EdgeInsets.all(Ds.s16),

@@ -72,6 +72,20 @@ void main() {
     );
   });
 
+  test('Маппинг ошибок: неизвестный код -> общая ошибка, не «сеть»', () {
+    final ru = Strings.ru;
+    expect(errorMessageByCode('storage', ru).$2, ru.errStorageBody);
+    expect(errorMessageByCode('network', ru).$1, ru.errNetworkTitle);
+    expect(errorMessageByCode('passwordRequired', ru).$1, ru.errPasswordTitle);
+    // Неизвестный код не маскируется под сетевую ошибку (скриншоты v0.1.1).
+    final generic = errorMessageByCode('mystery-code', ru);
+    expect(generic.$1, ru.errorTitle);
+    expect(generic.$2, ru.errGenericBody);
+    final en = Strings.en;
+    expect(errorMessageByCode('notFound', en).$1, en.errNotFoundTitle);
+    expect(errorMessageByCode('mystery-code', en).$2, en.errGenericBody);
+  });
+
   test('Единицы размеров файлов локализуются', () {
     const ru = FileSizeFormat(
       bytes: 'Б',
