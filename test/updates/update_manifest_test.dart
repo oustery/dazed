@@ -19,12 +19,14 @@ UpdateManifest manifestFixture() {
     "arm64-v8a": {
       "fileName": "Dazed-0.2.0-arm64-v8a.apk",
       "sizeBytes": 12345678,
-      "sha256": "aabbcc"
+      "sha256": "aabbcc",
+      "versionCode": 2002
     },
     "armeabi-v7a": {
       "fileName": "Dazed-0.2.0-armeabi-v7a.apk",
       "sizeBytes": 11111111,
-      "sha256": "ddeeff"
+      "sha256": "ddeeff",
+      "versionCode": 1002
     }
   }
 }
@@ -40,6 +42,7 @@ void main() {
       expect(m.versionCode, 2);
       expect(m.apks.length, 2);
       expect(m.apks['arm64-v8a']!.sizeBytes, 12345678);
+      expect(m.apks['arm64-v8a']!.versionCode, 2002);
     });
 
     test('не-JSON -> ProviderChangedError', () {
@@ -86,7 +89,7 @@ void main() {
       expect(
         () => manifestFixture().selectApk(
           'arm64-v8a',
-          5,
+          5002,
           expectedPackageId: 'io.github.oustery.dazed',
         ),
         throwsA(isA<UnsupportedError>()),
@@ -113,9 +116,15 @@ void main() {
       expect(apk, isNotNull);
     });
 
-    test('isNewerThan', () {
-      expect(manifestFixture().isNewerThan(1), isTrue);
-      expect(manifestFixture().isNewerThan(2), isFalse);
+    test('isNewerThan учитывает per-ABI versionCode', () {
+      final m = manifestFixture();
+      final apk = m.selectApk(
+        'arm64-v8a',
+        1001,
+        expectedPackageId: 'io.github.oustery.dazed',
+      );
+      expect(m.isNewerThan(apk!, 1001), isTrue);
+      expect(m.isNewerThan(apk, 2002), isFalse);
     });
   });
 

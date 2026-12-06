@@ -49,7 +49,7 @@ check_apk() {
   if unzip -l "$apk" | grep -qE 'lib/(x86|x86_64)/'; then
     echo "FAIL: x86 libs present, must be arm-only" >&2; exit 1
   fi
-  echo "$version_code" > "tool/.signing/versioncode_$kind"
+  echo "$version_code" > "tool/.signing/versioncode_${kind//-/_}"
   echo "OK: package=$package_name versionCode=$version_code abi=$abi"
 }
 
@@ -58,10 +58,13 @@ check_apk "$ARMV7" armv7
 
 # versionCode должен совпадать у обоих APK (стратегия: одинаковый base versionCode,
 # ABI различается только нативной lib/ — фиксируем фактические значения в manifest).
+# Flutter при --split-per-abi добавляет ABI-смещение (base*1000+abiCode):
+# versionCode у APK разных ABI законно различаются, фиксируем фактические
+# значения в манифесте per-ABI.
 VC_ARM64=$(cat tool/.signing/versioncode_arm64)
 VC_ARMV7=$(cat tool/.signing/versioncode_armv7)
-if [ "$VC_ARM64" != "$VC_ARMV7" ]; then
-  echo "FAIL: versionCode differs across ABI: $VC_ARM64 vs $VC_ARMV7" >&2
+if [ "$VC_ARM64" -le "$VC_ARMV7" ]; then
+  echo "FAIL: arm64 versionCode ($VC_ARM64) must exceed armv7 ($VC_ARMV7)" >&2
   exit 1
 fi
-echo "OK: both APKs versionCode=$VC_ARM64"
+echo "OK: versionCode arm64=$VC_ARM64 armv7=$VC_ARMV7"

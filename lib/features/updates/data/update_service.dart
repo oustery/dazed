@@ -148,9 +148,6 @@ class UpdateService {
       // 2. Разбор и проверки манифеста.
       final manifest = UpdateManifest.parse(manifestResp.bodyText);
       final installed = await DazedPlatform.installedVersionCode();
-      if (!manifest.isNewerThan(installed)) {
-        return const UpdateUpToDate();
-      }
       final abi = await DazedPlatform.deviceAbi();
       final apk = manifest.selectApk(
         abi,

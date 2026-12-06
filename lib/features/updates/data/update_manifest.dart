@@ -8,11 +8,15 @@ class UpdateApk {
     required this.fileName,
     required this.sizeBytes,
     required this.sha256,
+    required this.versionCode,
   });
 
   final String fileName;
   final int sizeBytes;
   final String sha256;
+
+  /// Фактический versionCode этого APK (Flutter добавляет ABI-смещение).
+  final int versionCode;
 }
 
 /// Update manifest (раздел 9 плана): подписывается Ed25519 в release CI,
@@ -67,6 +71,7 @@ class UpdateManifest {
           fileName: entry['fileName'] as String? ?? '',
           sizeBytes: entry['sizeBytes'] as int? ?? 0,
           sha256: entry['sha256'] as String? ?? '',
+          versionCode: entry['versionCode'] as int? ?? 0,
         ),
       );
     });
@@ -91,13 +96,15 @@ class UpdateManifest {
     if (packageId != expectedPackageId) {
       throw const InvalidLinkError('package-id-mismatch');
     }
-    // Монотонный рост относительно установленной версии (раздел 9 плана).
-    if (versionCode <= installedVersionCode) {
+    final apk = apks[deviceAbi] ?? apks['arm64-v8a'];
+    if (apk == null) return null;
+    // Монотонный рост versionCode для выбранного ABI (раздел 9 плана).
+    if (apk.versionCode <= installedVersionCode) {
       throw const UnsupportedError('not-newer-than-installed');
     }
-    return apks[deviceAbi] ?? apks['arm64-v8a'];
+    return apk;
   }
 
-  bool isNewerThan(int installedVersionCode) =>
-      versionCode > installedVersionCode;
+  bool isNewerThan(UpdateApk apk, int installedVersionCode) =>
+      apk.versionCode > installedVersionCode;
 }

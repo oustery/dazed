@@ -5,6 +5,7 @@
 verify_apks.sh) и создаёт манифест по схеме раздела 9 плана.
 """
 import json
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -26,11 +27,20 @@ def sha256_of(path: Path) -> str:
 def main() -> int:
     tag = sys.argv[1]
     version = tag[1:]
-    vc_file = Path("tool/.signing/versioncode_arm64")
-    if not vc_file.exists():
-        print("FAIL: run verify_apks.sh first (versionCode not recorded)", file=sys.stderr)
+    # Базовый versionCode — build number из pubspec.yaml
+    pubspec = Path("pubspec.yaml").read_text(encoding="utf-8")
+    m = re.search(r"^version:\s*([0-9.]+)\+([0-9]+)\s*$", pubspec, re.M)
+    if not m:
+        print("FAIL: cannot parse pubspec version", file=sys.stderr)
         return 1
-    version_code = int(vc_file.read_text().strip())
+    base_version_code = int(m.group(2))
+
+    def recorded(kind: str) -> int:
+        f = Path(f"tool/.signing/versioncode_{kind}")
+        if not f.exists():
+            print(f"FAIL: run verify_apks.sh first (versioncode_{kind} missing)", file=sys.stderr)
+            sys.exit(1)
+        return int(f.read_text().strip())
 
     dist = Path("dist")
     apk_arm64 = dist / f"Dazed-{version}-arm64-v8a.apk"
@@ -46,7 +56,7 @@ def main() -> int:
     manifest = {
         "manifestVersion": SCHEMA["manifestVersion"],
         "version": version,
-        "versionCode": version_code,
+        "versionCode": base_version_code,
         "packageId": "io.github.oustery.dazed",
         "minSdk": 24,
         "releaseDate": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -56,11 +66,13 @@ def main() -> int:
                 "fileName": apk_arm64.name,
                 "sizeBytes": apk_arm64.stat().st_size,
                 "sha256": sha256_of(apk_arm64),
+                "versionCode": recorded("arm64"),
             },
             "armeabi-v7a": {
                 "fileName": apk_armv7.name,
                 "sizeBytes": apk_armv7.stat().st_size,
                 "sha256": sha256_of(apk_armv7),
+                "versionCode": recorded("armeabi_v7a"),
             },
         },
     }
