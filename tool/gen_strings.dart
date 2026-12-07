@@ -53,9 +53,8 @@ String generateRegistry(List<String> keys) {
   for (final key in keys) {
     buffer.writeln("  String get $key => get('$key');");
   }
-  buffer
-    ..writeln('}')
-    ..writeln();
+  buffer.writeln('}');
+  // Ровно один \n в конце файла — как оставляет dart format (проверено CI).
   return buffer.toString();
 }
 
