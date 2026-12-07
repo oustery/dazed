@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/app.dart';
 import '../../../core/errors/app_error.dart';
 import '../../../core/network/cancellation.dart';
+import '../../../core/network/network_status.dart';
 import '../../../providers/contract/cloud_provider.dart';
 import '../../../providers/registry.dart';
 import '../../library/application/library_controller.dart';
@@ -35,6 +36,7 @@ class FolderState {
     this.total,
     this.error,
     this.isRootFile = false,
+    this.offlineSnapshot = false,
   });
 
   final LinkSource source;
@@ -51,6 +53,10 @@ class FolderState {
   final AppError? error;
   final bool isRootFile;
 
+  /// R-15: содержимое показано из устаревшего снимка кеша — сеть была
+  /// недоступна. Экран показывает поясняющий баннер вместо тихой подмены.
+  final bool offlineSnapshot;
+
   FolderState copyWith({
     List<Breadcrumb>? breadcrumbs,
     List<CloudItem>? items,
@@ -63,6 +69,7 @@ class FolderState {
     Object? total = _keep,
     AppError? error,
     bool clearError = false,
+    bool? offlineSnapshot,
   }) => FolderState(
     source: source,
     resolved: resolved,
@@ -77,6 +84,7 @@ class FolderState {
     total: total == _keep ? this.total : total as int?,
     error: clearError ? null : (error ?? this.error),
     isRootFile: isRootFile,
+    offlineSnapshot: offlineSnapshot ?? this.offlineSnapshot,
   );
 
   static const Object _keep = Object();
@@ -239,6 +247,24 @@ class FolderController extends FamilyAsyncNotifier<FolderState, String> {
     } on AppError catch (e) {
       // Отмена — не ошибка сети: её не надо показывать, экран уже мёртв.
       if (e is CancelledError) rethrow;
+      // R-15: сеть недоступна, но снимок страницы сохранён с прошлого
+      // визита — показываем его с пометкой офлайна вместо пустого экрана.
+      // Пагинация в офлайне не имитируется: дальше первой страницы
+      // честная ошибка (загрузить «хвост» без сети невозможно).
+      if (base.items.isEmpty && offset == 0) {
+        final stale = await cache.getStale(key);
+        if (stale != null && stale.items.isNotEmpty) {
+          return base.copyWith(
+            items: stale.items,
+            offset: stale.nextOffset,
+            hasMore: false,
+            loadingMore: false,
+            total: stale.total,
+            offlineSnapshot: true,
+            clearError: true,
+          );
+        }
+      }
       if (base.items.isEmpty && offset == 0) rethrow;
       return base.copyWith(loadingMore: false, error: e);
     }
@@ -324,12 +350,22 @@ class FolderController extends FamilyAsyncNotifier<FolderState, String> {
     );
   }
 
-  Future<void> refresh() async {
+  /// Явное обновление (меню и R-16 pull-to-refresh). Возвращает true,
+  /// если сеть запрошена (в офлайне обновление бессмысленно: после
+  /// invalidate пользователь увидел бы ошибку вместо сохранённого снимка).
+  Future<bool> refresh() async {
     final current = state.value;
-    if (current == null) return;
+    if (current == null) return false;
+    // R-15: офлайн — остаёмся на снимке и честно сообщаем об этом.
+    final net = ref.read(networkStatusProvider).value;
+    if (net == NetStatus.offline) {
+      state = AsyncData(current.copyWith(offlineSnapshot: true));
+      return false;
+    }
     // Явное обновление: следующая сборка кеш не отдаёт (R-10).
     markFolderCacheBypass(current.source.id);
     ref.invalidateSelf();
+    return true;
   }
 
   Future<void> openSubFolder(CloudItem folder) async {

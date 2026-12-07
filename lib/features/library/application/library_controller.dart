@@ -144,6 +144,54 @@ class LibraryController extends AsyncNotifier<LibraryState> {
     if (store != null) await store.save(updated);
     state = AsyncData(LibraryState(sources: updated, storeReady: true));
   }
+
+  /// R-24: экспорт библиотеки — JSON-конверт с текущими источниками.
+  /// Тот же формат, что и на диске, обёрнутый метаданными: файл пригоден
+  /// для переноса на другое устройство и для резервной копии.
+  String exportJson() {
+    final sources = state.value?.sources ?? const <LinkSource>[];
+    return LibraryStore.encodeExport(sources);
+  }
+
+  /// R-24: импорт библиотеки из строки экспорта (конверт или плоский
+  /// список). Дедупликация по publicId: существующие источники не
+  /// дублируются. Возвращает добавленное число или ошибку формата.
+  Future<ImportResult> importJson(String raw) async {
+    final store = _store;
+    if (store == null) return const ImportFailure('store-not-ready');
+
+    final List<LinkSource> imported;
+    try {
+      imported = LibraryStore.decodeExport(raw);
+    } on FormatException {
+      return const ImportFailure('bad-format');
+    } catch (_) {
+      return const ImportFailure('bad-format');
+    }
+    if (imported.isEmpty) return const ImportResult(added: 0, duplicates: 0);
+
+    final current = state.value?.sources ?? const <LinkSource>[];
+    final knownIds = current.map((s) => s.publicId).toSet();
+    final fresh = <LinkSource>[];
+    var duplicates = 0;
+    for (final src in imported) {
+      // Источник без publicId (повреждённая запись) пропускается —
+      // добавить его нельзя, но остальной файл валиден.
+      if (src.publicId.isEmpty) continue;
+      if (knownIds.contains(src.publicId)) {
+        duplicates++;
+        continue;
+      }
+      knownIds.add(src.publicId);
+      fresh.add(src);
+    }
+    if (fresh.isEmpty) return ImportResult(added: 0, duplicates: duplicates);
+
+    final updated = [...current, ...fresh]..sort(_byFavoriteThenAdded);
+    await store.save(updated);
+    state = AsyncData(LibraryState(sources: updated, storeReady: true));
+    return ImportResult(added: fresh.length, duplicates: duplicates);
+  }
 }
 
 sealed class AddResult {
@@ -166,6 +214,25 @@ class AddDuplicate extends AddResult {
 
 class AddError extends AddResult {
   const AddError(this.code);
+  final String code;
+}
+
+/// R-24: итог импорта библиотеки.
+class ImportResult {
+  const ImportResult({required this.added, required this.duplicates});
+
+  /// Добавлено новых источников.
+  final int added;
+
+  /// Пропущено как дубликаты (уже есть в библиотеке).
+  final int duplicates;
+}
+
+/// Импорт не выполнен: файл не удалось разобрать или хранилище не готово.
+class ImportFailure extends ImportResult {
+  const ImportFailure(this.code) : super(added: 0, duplicates: 0);
+
+  /// Машинный код причины ('bad-format', 'store-not-ready').
   final String code;
 }
 

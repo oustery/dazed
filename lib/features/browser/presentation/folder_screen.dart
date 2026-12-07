@@ -4,11 +4,13 @@ import 'dart:convert';
 // отдельная задача миграции (см. README); подавление точечное.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/errors/app_error.dart';
 import '../../../core/media/media_type.dart';
+import '../../../core/network/network_status.dart';
 import '../../../core/text/search_normalizer.dart';
 import '../../../core/media/preview_cache.dart';
 import '../../../core/util/file_size.dart';
@@ -226,6 +228,13 @@ class _FolderBodyState extends ConsumerState<_FolderBody> {
     final controller = ref.read(
       folderControllerProvider(widget.sourceId).notifier,
     );
+    final net = ref.watch(networkStatusProvider).value ?? NetStatus.online;
+    // R-03: на широких окнах (≥840 dp) по умолчанию сетка превью; явный
+    // переключатель пользователя работает как прежде (инвертируется).
+    final width = MediaQuery.sizeOf(context).width;
+    final showGrid = width >= Ds.adaptiveGridMin
+        ? !state.isGridView
+        : state.isGridView;
 
     final filtered = state.query.isEmpty
         ? state.items
@@ -235,6 +244,9 @@ class _FolderBodyState extends ConsumerState<_FolderBody> {
 
     return Column(
       children: [
+        // R-15: состояние сети — офлайн объяснён до того, как пользователь
+        // спросит «почему ничего не грузится».
+        NetBanner(visible: net == NetStatus.offline, text: s.offlineBanner),
         // Хлебные крошки
         SizedBox(
           height: 44,
@@ -308,43 +320,81 @@ class _FolderBodyState extends ConsumerState<_FolderBody> {
           ),
         // Список / сетка
         Expanded(
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (notification) {
-              // Автозагрузка только при реальном скролле к концу списка:
-              // для коротких списков (maxScrollExtent == 0) работает явная
-              // кнопка «Загрузить ещё» — не выкачиваем папку целиком.
-              if (notification is ScrollUpdateNotification &&
-                  notification.metrics.maxScrollExtent > 0 &&
-                  notification.metrics.pixels >=
-                      notification.metrics.maxScrollExtent - 400) {
-                controller.loadMore();
-              }
-              return false;
+          child: RefreshIndicator(
+            // R-16: обновление папки жестом; в офлайне обновление не
+            // запускается (остаётся снимок), пользователь получает честное
+            // уведомление.
+            onRefresh: () async {
+              final refreshed = await controller.refresh();
+              if (!refreshed) return;
+              await ref.read(folderControllerProvider(widget.sourceId).future);
+              if (!context.mounted) return;
+              HapticFeedback.selectionClick();
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(SnackBar(content: Text(s.folderRefreshed)));
             },
-            child: state.loadingMore && filtered.isEmpty
-                ? ListView(
-                    children: const [
-                      SkeletonTile(),
-                      SkeletonTile(),
-                      SkeletonTile(),
-                      SkeletonTile(),
-                    ],
-                  )
-                : filtered.isEmpty
-                ? EmptyState(
-                    icon: state.query.isEmpty
-                        ? Icons.folder_open_outlined
-                        : Icons.search_off_outlined,
-                    title: state.query.isEmpty
-                        ? s.folderEmpty
-                        : s.folderEmptyFiltered,
-                    body: state.query.isEmpty ? '' : s.folderSearchScope,
-                  )
-                : (state.isGridView
-                      ? _buildGrid(context, filtered, s)
-                      : _buildList(context, filtered, s)),
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (notification) {
+                // Автозагрузка только при реальном скролле к концу списка:
+                // для коротких списков (maxScrollExtent == 0) работает явная
+                // кнопка «Загрузить ещё» — не выкачиваем папку целиком.
+                if (notification is ScrollUpdateNotification &&
+                    notification.metrics.maxScrollExtent > 0 &&
+                    notification.metrics.pixels >=
+                        notification.metrics.maxScrollExtent - 400) {
+                  controller.loadMore();
+                }
+                return false;
+              },
+              child: state.loadingMore && filtered.isEmpty
+                  ? ListView(
+                      children: const [
+                        SkeletonTile(),
+                        SkeletonTile(),
+                        SkeletonTile(),
+                        SkeletonTile(),
+                      ],
+                    )
+                  : filtered.isEmpty
+                  ? EmptyState(
+                      icon: state.query.isEmpty
+                          ? Icons.folder_open_outlined
+                          : Icons.search_off_outlined,
+                      title: state.query.isEmpty
+                          ? s.folderEmpty
+                          : s.folderEmptyFiltered,
+                      body: state.query.isEmpty ? '' : s.folderSearchScope,
+                    )
+                  : (showGrid
+                        ? _buildGrid(context, filtered, s)
+                        : _buildList(context, filtered, s)),
+            ),
           ),
         ),
+        // R-15: пометка «показан снимок» — после баннера сети, у контента.
+        if (state.offlineSnapshot)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Ds.s16, 0, Ds.s16, Ds.s8),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.cloud_off_outlined,
+                  size: 16,
+                  color: Theme.of(context).colorScheme.outline,
+                ),
+                const SizedBox(width: Ds.s8),
+                Expanded(
+                  child: Text(
+                    s.offlineSnapshot,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.outline,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         // Пагинация: явная кнопка «Загрузить ещё»
         if (state.hasMore || state.loadingMore)
           Padding(
@@ -369,6 +419,9 @@ class _FolderBodyState extends ConsumerState<_FolderBody> {
 
   Widget _buildList(BuildContext context, List<CloudItem> items, Strings s) {
     return ListView.builder(
+      // Физика «всегда тянущаяся» — pull-to-refresh работает на коротком
+      // списке тоже (R-16).
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: 8),
       itemCount: items.length,
       itemBuilder: (context, index) =>
@@ -378,6 +431,7 @@ class _FolderBodyState extends ConsumerState<_FolderBody> {
 
   Widget _buildGrid(BuildContext context, List<CloudItem> items, Strings s) {
     return GridView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(12),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 140,
@@ -440,75 +494,99 @@ class _ItemTile extends ConsumerWidget {
       }
     }
 
-    Future<void> onLongPress() => _startDownload(context, ref);
+    Future<void> onLongPress() async {
+      // R-06: тактильный отклик на скрытый жест «долгое нажатие —
+      // скачивание», для которого прежде не было ни отзыва, ни метки.
+      HapticFeedback.mediumImpact();
+      await _startDownload(context, ref);
+    }
+
+    // R-06: семантическая метка жеста — экранные дикторы объявляют
+    // действие долгого нажатия; tap описан базовыми свойствами ListTile.
+    final semanticsLabel = item.isFolder
+        ? '${s.open}: ${item.name}'
+        : '${s.semanticsDownload}: ${item.name}';
 
     if (compact) {
-      return InkWell(
-        onTap: open,
-        onLongPress: onLongPress,
-        borderRadius: BorderRadius.circular(Ds.r12),
-        child: Column(
-          children: [
-            Expanded(
-              child: item.previewUrl != null && !item.isFolder
-                  ? PreviewImage(url: item.previewUrl)
-                  : Container(
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(Ds.r12),
+      return Semantics(
+        button: true,
+        label: semanticsLabel,
+        onLongPressHint: '${s.semanticsDownload}: ${item.name}',
+        child: InkWell(
+          onTap: open,
+          onLongPress: onLongPress,
+          borderRadius: BorderRadius.circular(Ds.r12),
+          child: Column(
+            children: [
+              Expanded(
+                child: item.previewUrl != null && !item.isFolder
+                    ? PreviewImage(url: item.previewUrl)
+                    : Container(
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(Ds.r12),
+                        ),
+                        child: Icon(
+                          _iconFor(item, kind),
+                          size: 36,
+                          color: theme.colorScheme.outline,
+                        ),
                       ),
-                      child: Icon(
-                        _iconFor(item, kind),
-                        size: 36,
-                        color: theme.colorScheme.outline,
-                      ),
-                    ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              item.name,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelMedium,
-            ),
-          ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                item.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelMedium,
+              ),
+            ],
+          ),
         ),
       );
     }
 
-    return Card(
-      child: ListTile(
-        onTap: open,
-        onLongPress: onLongPress,
-        leading: !item.isFolder && item.previewUrl != null
-            ? SizedBox(
-                width: 44,
-                height: 44,
-                child: PreviewImage(
-                  url: item.previewUrl,
-                  icon: _iconFor(item, kind),
+    return Semantics(
+      button: true,
+      label: semanticsLabel,
+      onLongPressHint: '${s.semanticsDownload}: ${item.name}',
+      child: Card(
+        child: ListTile(
+          onTap: open,
+          onLongPress: onLongPress,
+          leading: !item.isFolder && item.previewUrl != null
+              ? SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: PreviewImage(
+                    url: item.previewUrl,
+                    icon: _iconFor(item, kind),
+                  ),
+                )
+              : CircleAvatar(
+                  backgroundColor: theme.colorScheme.secondaryContainer,
+                  child: Icon(
+                    _iconFor(item, kind),
+                    color: theme.colorScheme.onSecondaryContainer,
+                  ),
                 ),
-              )
-            : CircleAvatar(
-                backgroundColor: theme.colorScheme.secondaryContainer,
-                child: Icon(
-                  _iconFor(item, kind),
-                  color: theme.colorScheme.onSecondaryContainer,
+          title: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(
+            item.isFolder ? (s.folderName) : _fileMeta(item, format, s),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          trailing: item.isFolder
+              ? const Icon(Icons.chevron_right_outlined)
+              : IconButton(
+                  tooltip: s.downloadFile,
+                  icon: const Icon(Icons.download_outlined),
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    _startDownload(context, ref);
+                  },
                 ),
-              ),
-        title: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: Text(
-          item.isFolder ? (s.folderName) : _fileMeta(item, format, s),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
         ),
-        trailing: item.isFolder
-            ? const Icon(Icons.chevron_right_outlined)
-            : IconButton(
-                tooltip: s.downloadFile,
-                icon: const Icon(Icons.download_outlined),
-                onPressed: () => _startDownload(context, ref),
-              ),
       ),
     );
   }

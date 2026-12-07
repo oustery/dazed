@@ -8,9 +8,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/errors/app_error.dart';
+import '../../core/network/connect_factory.dart';
+import '../../core/network/doh_resolver.dart';
 import '../../design_system/tokens.dart';
 import '../../l10n/strings.dart';
-import '../../core/network/connect_factory.dart';
 import '../settings/application/settings_controller.dart';
 
 /// Диагностика сети «Проверить соединение».
@@ -71,27 +72,42 @@ Future<HostCheckResult> checkHost(
   String describe(Object e) => e.toString().split(', uri').first;
 
   // 1. DNS — важно увидеть сами адреса: подменённый DNS виден сразу.
+  // R-17: тот же путь, что и в приложении — DoH (если включён в
+  // настройках) с фоллбеком на системный DNS; источник адресов виден.
+  final doh = DohGate.resolver;
   final List<InternetAddress> addresses;
+  String dnsSource = '';
+  String dohNote = '';
   try {
-    addresses = await InternetAddress.lookup(
+    final resolved = await resolveHostAddresses(
       host,
-      type: InternetAddressType.any,
+      doh: doh,
     ).timeout(timeout);
+    addresses = resolved.public;
+    if (resolved.viaDoh) {
+      dnsSource = ' (DoH: ${resolved.dohLabel})';
+    } else if (resolved.dohError != null) {
+      dohNote =
+          ' · ${s?.diagDohFallback ?? 'DoH недоступен — использован системный DNS'}';
+    }
   } on TimeoutException {
-    return fail(s?.diagDnsFail ?? 'DNS: таймаут');
+    return fail('${s?.diagDnsFail ?? 'DNS: таймаут'}$dnsSource');
   } on SocketException catch (e) {
     return fail(
-      '${s?.diagDnsFail ?? 'DNS: не отвечает'} (${e.osError?.message ?? e.message})',
+      '${s?.diagDnsFail ?? 'DNS: не отвечает'}$dnsSource (${e.osError?.message ?? e.message})$dohNote',
     );
   } catch (e) {
-    return fail(describe(e));
+    return fail('${describe(e)}$dnsSource');
   }
-  if (addresses.isEmpty) return fail(s?.diagDnsFail ?? 'DNS: нет адресов');
+  if (addresses.isEmpty) {
+    return fail('${s?.diagDnsFail ?? 'DNS: нет адресов'}$dnsSource');
+  }
   ips = addresses.take(3).map((a) => a.address).join(', ');
 
-  // 2. TCP:443 — тем же IPv4-first порядком, что и в приложении.
+  // 2. TCP:443 — тем же IPv4-first порядком и тем же источником адресов,
+  // что и в приложении.
   try {
-    final task = await connectHostIpv4First(host, 443);
+    final task = await connectHostIpv4First(host, 443, doh: doh);
     final socket = await task.socket.timeout(timeout);
     socket.destroy();
   } on TimeoutException {
@@ -112,7 +128,7 @@ Future<HostCheckResult> checkHost(
       label: label,
       // Любой HTTP-ответ означает достижимость хоста (даже 403/404).
       ok: true,
-      detail: 'HTTPS ${response.statusCode} · IP $ips',
+      detail: 'HTTPS ${response.statusCode}$dnsSource · IP $ips',
       ms: stopwatch.elapsedMilliseconds,
       ips: ips,
     );
@@ -242,6 +258,16 @@ class _NetworkDiagnosticsDialogState
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
+            // R-17: источник имён виден прямо в диагностике.
+            if (DohGate.enabled) ...[
+              const SizedBox(height: Ds.s8),
+              Text(
+                '${s.dohLabel}: ${DohGate.label ?? ''}',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+            ],
             if (widget.lastError != null && widget.lastError!.isNotEmpty) ...[
               const SizedBox(height: Ds.s12),
               Text(
@@ -249,7 +275,8 @@ class _NetworkDiagnosticsDialogState
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.outline,
                   fontFamily: 'monospace',
-                  fontSize: 11,
+                  // R-19: размер моноширинного текста — токен, не литерал.
+                  fontSize: Ds.fontMono,
                 ),
               ),
             ],

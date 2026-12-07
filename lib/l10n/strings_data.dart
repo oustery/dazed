@@ -211,6 +211,39 @@ const Map<String, String> kStringsRu = {
   'updateNotes': 'Что нового',
   'updateSize': 'Размер',
 
+  // R-15: офлайн-режим
+  'offlineBanner': 'Нет сети — библиотека и сохранённые папки доступны',
+  'offlineSnapshot': 'Показан сохранённый снимок папки — сеть недоступна',
+  'folderRefreshedOffline': 'Обновление отложено: нет сети',
+
+  // R-16: pull-to-refresh
+  'libraryRefreshed': 'Библиотека обновлена',
+  'folderRefreshed': 'Папка обновлена',
+
+  // R-17: DNS-over-HTTPS
+  'dohLabel': 'DNS-over-HTTPS',
+  'dohDesc': 'Имена резолвит доверенный сервер; при сбое — системный DNS',
+  'dohOff': 'Выключен',
+  'dohCloudflare': 'Cloudflare',
+  'dohGoogle': 'Google',
+  'dohCustom': 'Свой',
+  'dohCustomHint': 'https://example.com/dns-query',
+  'dohCustomInvalid': 'Нужен корректный https-адрес',
+  'diagDohFallback': 'DoH недоступен — использован системный DNS',
+
+  // R-24: экспорт/импорт библиотеки
+  'exportLibrary': 'Экспорт библиотеки',
+  'exportLibraryDesc': 'Сохранить источники в JSON-файл',
+  'importLibrary': 'Импорт библиотеки',
+  'importLibraryDesc': 'Добавить источники из файла экспорта',
+  'exportSaved': 'Экспорт сохранён',
+  'exportSaveFailed': 'Не удалось сохранить файл',
+  'importDone': 'Импорт: добавлено {n}, дубликатов {d}',
+  'importFailed': 'Не удалось импортировать: это не файл экспорта Dazed',
+
+  // R-06: семантика жестов
+  'semanticsDownload': 'Скачать',
+
   'unitBytes': 'Б',
   'unitKb': 'КБ',
   'unitMb': 'МБ',
@@ -420,6 +453,39 @@ const Map<String, String> kStringsEn = {
       'Update integrity check failed — installation cancelled',
   'updateNotes': 'What’s new',
   'updateSize': 'Size',
+
+  // R-15: offline mode
+  'offlineBanner': 'No network — library and saved folders stay available',
+  'offlineSnapshot': 'Showing a saved snapshot of this folder — offline',
+  'folderRefreshedOffline': 'Refresh postponed: no network',
+
+  // R-16: pull-to-refresh
+  'libraryRefreshed': 'Library refreshed',
+  'folderRefreshed': 'Folder refreshed',
+
+  // R-17: DNS-over-HTTPS
+  'dohLabel': 'DNS-over-HTTPS',
+  'dohDesc': 'Names resolve via a trusted resolver; falls back to system DNS',
+  'dohOff': 'Off',
+  'dohCloudflare': 'Cloudflare',
+  'dohGoogle': 'Google',
+  'dohCustom': 'Custom',
+  'dohCustomHint': 'https://example.com/dns-query',
+  'dohCustomInvalid': 'Enter a valid https URL',
+  'diagDohFallback': 'DoH unreachable — system DNS used',
+
+  // R-24: library export/import
+  'exportLibrary': 'Export library',
+  'exportLibraryDesc': 'Save sources to a JSON file',
+  'importLibrary': 'Import library',
+  'importLibraryDesc': 'Add sources from an export file',
+  'exportSaved': 'Export saved',
+  'exportSaveFailed': 'Could not save the file',
+  'importDone': 'Import: {n} added, {d} duplicates',
+  'importFailed': 'Import failed: not a Dazed export file',
+
+  // R-06: gesture semantics
+  'semanticsDownload': 'Download',
 
   'unitBytes': 'B',
   'unitKb': 'KB',

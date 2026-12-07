@@ -85,6 +85,57 @@ void main() {
       expect(apk!.fileName, 'Dazed-0.2.0-arm64-v8a.apk');
     });
 
+    test('R-14: выбирает x86_64 на эмуляторе/Chromebook', () {
+      // Манифест без x86_64-ветки: устройство x86_64 получает fallback на
+      // arm64 (безопасный дефолт, но ставить arm64 на x86_64 нельзя —
+      // поэтому релиз обязан публиковать x86_64-ветку).
+      expect(
+        manifestFixture()
+            .selectApk(
+              'x86_64',
+              1,
+              expectedPackageId: 'io.github.oustery.dazed',
+            )!
+            .fileName,
+        'Dazed-0.2.0-arm64-v8a.apk',
+      );
+
+      // Релизный манифест v0.1.8+ содержит x86_64-ветку — она выбирается.
+      const withX8664 = '''
+{
+  "manifestVersion": 1,
+  "version": "0.2.0",
+  "versionCode": 2,
+  "packageId": "io.github.oustery.dazed",
+  "minSdk": 24,
+  "releaseDate": "2026-12-06T12:00:00Z",
+  "notes": "",
+  "apks": {
+    "arm64-v8a": {
+      "fileName": "Dazed-0.2.0-arm64-v8a.apk",
+      "sizeBytes": 12345678,
+      "sha256": "aabbcc",
+      "versionCode": 2002
+    },
+    "x86_64": {
+      "fileName": "Dazed-0.2.0-x86_64.apk",
+      "sizeBytes": 14000000,
+      "sha256": "ccbbaa",
+      "versionCode": 4002
+    }
+  }
+}
+''';
+      final m = UpdateManifest.parse(withX8664);
+      final apk = m.selectApk(
+        'x86_64',
+        1,
+        expectedPackageId: 'io.github.oustery.dazed',
+      );
+      expect(apk!.fileName, 'Dazed-0.2.0-x86_64.apk');
+      expect(apk.versionCode, 4002);
+    });
+
     test('старая установленная версия -> UnsupportedError', () {
       expect(
         () => manifestFixture().selectApk(

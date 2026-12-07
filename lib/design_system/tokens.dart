@@ -35,6 +35,16 @@ abstract final class Ds {
   // Минимальная зона нажатия (доступность)
   static const double minTouchTarget = 48;
 
+  // R-19: моноширинный размер диагностики выведен в токен — прежде
+  // fontSize: 11 дублировался литералом в диалоге диагностики.
+  static const double fontMono = 11;
+
+  // R-03: брейкпоинты адаптивной раскладки (Material window classes).
+  // 600 dp — двухпанельная раскладка (NavigationRail), 840 dp — сетка
+  // превью и расширенные карточки (расширенная средняя/растянутая).
+  static const double adaptivePaneMin = 600;
+  static const double adaptiveGridMin = 840;
+
   // Длительность анимаций 150–250 мс (скелетоны/вход — до 350 мс)
   static const Duration animFast = Duration(milliseconds: 150);
   static const Duration animNormal = Duration(milliseconds: 250);

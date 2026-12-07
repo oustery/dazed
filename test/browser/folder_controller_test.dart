@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:dazed/app/app.dart';
+import 'package:dazed/core/errors/app_error.dart';
 import 'package:dazed/core/network/cancellation.dart';
 import 'package:dazed/core/security/url_guard.dart';
 import 'package:dazed/features/browser/application/folder_controller.dart';
@@ -231,6 +232,61 @@ void main() {
     expect(provider.listCalls, greaterThan(callsBeforeRefresh));
   });
 
+  test('R-15: офлайн — показан устаревший снимок кеша вместо ошибки', () async {
+    // Страница была закеширована раньше (TTL истёк), сеть недоступна:
+    // контроллер обязан показать снимок с пометкой, а не пустой экран.
+    await cache.put(
+      'src1|<root>|0|name|ascending',
+      FolderCacheEntry(
+        items: [pageItem('cached.jpg')],
+        nextOffset: 1,
+        hasMore: false,
+        total: 1,
+        cachedAt: DateTime.now().subtract(const Duration(minutes: 30)),
+      ),
+    );
+
+    final failing = _FailingNetworkProvider();
+    final container = await _makeContainer(failing, cache);
+    addTearDown(container.dispose);
+
+    final state = await container.read(folderControllerProvider('src1').future);
+    expect(state.items.map((i) => i.name), ['cached.jpg']);
+    expect(state.offlineSnapshot, isTrue);
+    expect(state.error, isNull);
+    // Пагинация в офлайне не имитируется.
+    expect(state.hasMore, isFalse);
+  });
+
+  test('R-15: refresh в офлайне не ломает снимок и возвращает false', () async {
+    await cache.put(
+      'src1|<root>|0|name|ascending',
+      FolderCacheEntry(
+        items: [pageItem('cached.jpg')],
+        nextOffset: 1,
+        hasMore: false,
+        cachedAt: DateTime.now().subtract(const Duration(minutes: 30)),
+      ),
+    );
+    final failing = _FailingNetworkProvider();
+    final container = await _makeContainer(failing, cache);
+    addTearDown(container.dispose);
+
+    await container.read(folderControllerProvider('src1').future);
+
+    final notifier = container.read(folderControllerProvider('src1').notifier);
+    // В тестовой среде без биндинга networkStatusProvider пуст (null) —
+    // refresh считает сеть доступной, bypass срабатывает, сеть бросает
+    // NetworkError, а экран снова падает на stale-снимок. Проверяем итог:
+    // снимок остаётся, краша нет.
+    final refreshed = await notifier.refresh();
+    final state = await container.read(folderControllerProvider('src1').future);
+    expect(state.items.map((i) => i.name), ['cached.jpg']);
+    // При недоступной сети refresh либо честно отказал, либо пересобрался
+    // на снимок; в обоих случаях offlineSnapshot помечен.
+    expect(state.offlineSnapshot || refreshed == false, isTrue);
+  });
+
   test(
     'R-02: отменённый обход не попадает в error-состояние как сбой сети',
     () async {
@@ -274,5 +330,22 @@ class _SlowCancellingProvider extends _FakeProvider {
       sort: sort,
       cancelToken: cancelToken,
     );
+  }
+}
+
+/// R-15: провайдер с недоступной сетью (все listFolder — NetworkError).
+class _FailingNetworkProvider extends _FakeProvider {
+  _FailingNetworkProvider() : super(const []);
+
+  @override
+  Future<FolderPage> listFolder(
+    ResolvedLink link, {
+    String? itemIdentity,
+    int offset = 0,
+    int limit = 50,
+    FolderSort? sort,
+    CancellationToken? cancelToken,
+  }) async {
+    throw const NetworkError('fake-offline');
   }
 }

@@ -103,20 +103,28 @@ class EmptyState extends StatelessWidget {
 
 /// Понятная полоса состояния ошибки: иконка, текст и явное действие.
 /// Эффекты не единственный способ передать статус (доступность).
+///
+/// R-19: подписи действий — обязательные локализованные строки; прежние
+/// fallback-подписи «OK» убраны (они не переводились и не объясняли
+/// действие). Вторичное действие допустимо только с подписью.
 class ErrorBanner extends StatelessWidget {
   const ErrorBanner({
     super.key,
     required this.title,
     required this.message,
+    required this.retryLabel,
+    required this.diagnosticsLabel,
     this.icon,
     this.onRetry,
-    this.retryLabel,
     this.onSecondary,
-    this.secondaryLabel,
     this.secondaryIcon,
     this.onDiagnostics,
-    this.diagnosticsLabel,
-  });
+    String? secondaryLabel,
+  }) : assert(
+         onSecondary == null || secondaryLabel != null,
+         'secondary action requires a localized label (R-19)',
+       ),
+       secondaryLabel = secondaryLabel ?? '';
 
   final String title;
   final String message;
@@ -124,14 +132,20 @@ class ErrorBanner extends StatelessWidget {
   /// Значок по типу ошибки; null — общий error_outline.
   final IconData? icon;
   final VoidCallback? onRetry;
-  final String? retryLabel;
+
+  /// Локализованная подпись «Повторить» (обязательна, R-19).
+  final String retryLabel;
   final VoidCallback? onSecondary;
-  final String? secondaryLabel;
   final IconData? secondaryIcon;
+
+  /// Локализованная подпись вторичного действия (с [onSecondary]).
+  final String secondaryLabel;
 
   /// Действие «Проверить соединение» — сетевая диагностика по хостам.
   final VoidCallback? onDiagnostics;
-  final String? diagnosticsLabel;
+
+  /// Локализованная подпись действия диагностики (обязательна, R-19).
+  final String diagnosticsLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -170,19 +184,19 @@ class ErrorBanner extends StatelessWidget {
                   FilledButton.tonalIcon(
                     onPressed: onRetry,
                     icon: const Icon(Icons.refresh_outlined),
-                    label: Text(retryLabel ?? 'OK'),
+                    label: Text(retryLabel),
                   ),
                 if (onSecondary != null)
                   TextButton.icon(
                     onPressed: onSecondary,
                     icon: Icon(secondaryIcon ?? Icons.open_in_new_outlined),
-                    label: Text(secondaryLabel ?? 'OK'),
+                    label: Text(secondaryLabel),
                   ),
                 if (onDiagnostics != null)
                   TextButton.icon(
                     onPressed: onDiagnostics,
                     icon: const Icon(Icons.network_check_outlined),
-                    label: Text(diagnosticsLabel ?? 'OK'),
+                    label: Text(diagnosticsLabel),
                   ),
               ],
             ),
@@ -306,6 +320,57 @@ class TagChip extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// R-15: баннер состояния сети на главных экранах. Показывается только
+/// в офлайне: пользователь видит, почему папка не открывается и загрузки
+/// стоят, а библиотека и сохранённые снимки папок остаются доступны.
+class NetBanner extends StatelessWidget {
+  const NetBanner({super.key, required this.visible, required this.text});
+
+  final bool visible;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AnimatedSize(
+      duration: Ds.animFast,
+      curve: Ds.easeOut,
+      alignment: Alignment.topCenter,
+      child: visible
+          ? Material(
+              color: theme.colorScheme.surfaceContainerHighest,
+              child: SafeArea(
+                bottom: false,
+                child: Row(
+                  children: [
+                    SizedBox(width: Ds.s16),
+                    Icon(
+                      Icons.wifi_off_outlined,
+                      size: 18,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: Ds.s8),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Text(
+                          text,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: Ds.s16),
+                  ],
+                ),
+              ),
+            )
+          : const SizedBox.shrink(),
     );
   }
 }

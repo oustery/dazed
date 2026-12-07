@@ -54,4 +54,49 @@ class LibraryStore {
       await tmp.delete();
     }
   }
+
+  /// R-24: JSON-конверт экспорта. Отдельный от «плоского» формата на диске:
+  /// конверт самодостаточен (приложение, схема, дата) и безопасно
+  /// расширяется, а парсер принимает и старый плоский список — файл,
+  /// экспортированный раньше, импортируется без миграций.
+  static String encodeExport(List<LinkSource> sources) =>
+      jsonEncode(<String, dynamic>{
+        'app': 'dazed',
+        'schema': 1,
+        'exportedAt': DateTime.now().toUtc().toIso8601String(),
+        'sources': sources.map((s) => s.toJson()).toList(),
+      });
+
+  /// Разбор строки импорта: конверт R-24 или плоский список источников.
+  /// Повреждённые записи пропускаются — частичное восстановление лучше
+  /// отказа из-за одной битой строки. FormatException — файл не наша
+  /// структура вовсе (пустой, HTML, чужой JSON).
+  static List<LinkSource> decodeExport(String raw) {
+    final decoded = jsonDecode(raw);
+    final List<dynamic> list;
+    if (decoded is List) {
+      list = decoded;
+    } else if (decoded is Map<String, dynamic>) {
+      if (decoded['app'] != null && decoded['app'] != 'dazed') {
+        throw const FormatException('export-not-dazed');
+      }
+      final sources = decoded['sources'];
+      if (sources is! List) throw const FormatException('sources-missing');
+      list = sources;
+    } else {
+      throw const FormatException('export-shape');
+    }
+    final result = <LinkSource>[];
+    for (final entry in list) {
+      if (entry is! Map<String, dynamic>) continue;
+      try {
+        result.add(LinkSource.fromJson(entry));
+      } on FormatException {
+        continue;
+      } on TypeError {
+        continue;
+      }
+    }
+    return result;
+  }
 }

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'doh_resolver.dart';
+
 /// Подключение с приоритетом IPv4 и ограничением бюджета на адрес.
 ///
 /// Почему: dart:io перебирает DNS-адреса в порядке ответа и не ограничивает
@@ -13,6 +15,11 @@ import 'dart:io';
 /// ветка подключается первой, зависшая попытка отменяется и не блокирует
 /// остальные адреса. TLS-рукопожатие выполняет HttpClient — проверка
 /// сертификатов и SNI не затрагиваются (требование безопасности, раздел 8).
+///
+/// R-17: если в настройках включён DoH ([DohGate]), имена сначала
+/// резолвятся через DoH-эндпоинт; при сбое DoH или пустом ответе —
+/// прозрачный фоллбек на системный DNS (сеть не может сломаться сильнее,
+/// чем без DoH).
 typedef ConnectIpv4FirstFactory =
     Future<ConnectionTask<Socket>> Function(
       Uri url,
@@ -26,7 +33,8 @@ Future<ConnectionTask<Socket>> connectIpv4First(
   int? proxyPort,
 ) {
   // Приложение прокси не использует; при появлении системного прокси
-  // подключаемся к нему как к обычному хосту.
+  // подключаемся к нему как к обычному хосту (DoH в этот путь не
+  // вмешивается — прокси сам решает, как резолвить имя).
   final host = proxyHost ?? url.host;
   final port = proxyPort ?? url.port;
   final effectivePort = (port == 0)
@@ -35,40 +43,121 @@ Future<ConnectionTask<Socket>> connectIpv4First(
   return connectHostIpv4First(host, effectivePort);
 }
 
-Future<ConnectionTask<Socket>> connectHostIpv4First(
-  String host,
-  int port, {
-  Duration addressBudget = const Duration(seconds: 8),
-}) async {
-  final List<InternetAddress> addresses;
-  try {
-    addresses = await InternetAddress.lookup(
-      host,
-      type: InternetAddressType.any,
-    );
-  } on SocketException {
-    rethrow;
-  }
+/// Итог разрешения имени: публичные адреса в порядке подключения (IPv4
+/// первыми) + метаданные источника для диагностики (R-17).
+class HostAddresses {
+  const HostAddresses({
+    required this.public,
+    required this.viaDoh,
+    this.dohLabel,
+    this.dohError,
+    required this.systemLookup,
+  });
 
-  // R-11: резолвнутые приватные адреса отбрасываются до подключения.
-  // Строка хоста фильтруется в UrlGuard, но подменённый DNS-ответ
-  // (rebinding) может вернуть 127.0.0.1 или 10.0.0.0/8 для легального
-  // имени. HTTPS-сертификат такую подмену ловит не всегда (IP в SAN,
-  // пользовательское подтверждение) — закрываем на уровне соединения.
+  /// Публичные адреса (приватные диапазоны R-11 отброшены), IPv4 первыми.
+  final List<InternetAddress> public;
+
+  /// Адреса получены через DoH.
+  final bool viaDoh;
+
+  /// Метка DoH-провайдера (для строки диагностики).
+  final String? dohLabel;
+
+  /// Причина фоллбека с DoH на системный DNS (для диагностики).
+  final String? dohError;
+
+  /// Использован системный DNS.
+  final bool systemLookup;
+}
+
+/// Разрешение имени: DoH (если включён) с фоллбеком на системный DNS,
+/// фильтр приватных диапазонов (R-11), порядок IPv4-first.
+/// Диагностика использует тот же путь, что и подключения — видно ровно то,
+/// что делало приложение.
+Future<HostAddresses> resolveHostAddresses(
+  String host, {
+  DohResolver? doh,
+}) async {
+  if (doh != null) {
+    try {
+      final answer = await doh.resolve(host);
+      if (answer.addresses.isNotEmpty) {
+        return HostAddresses(
+          public: orderAddresses(
+            answer.addresses.where((a) => !isPrivateAddress(a)).toList(),
+          ),
+          viaDoh: true,
+          dohLabel: doh.label,
+          systemLookup: false,
+        );
+      }
+      // Пустой ответ (сеть DoH недоступна / статус != 0) — фоллбек ниже.
+    } on Exception catch (e) {
+      // Резолвер обещал не бросать; страховка для нестандартных клиентов.
+      return _systemAsync(
+        host,
+        dohLabel: doh.label,
+        dohError: '${e.runtimeType}',
+      );
+    }
+    return _systemAsync(host, dohLabel: doh.label, dohError: 'empty-answer');
+  }
+  return _systemAsync(host);
+}
+
+/// Системный DNS: lookup может бросить SocketException — как прежде
+/// (прежний код rethrow-ил его вызывающему).
+Future<HostAddresses> _systemAsync(
+  String host, {
+  String? dohLabel,
+  String? dohError,
+}) async {
+  final addresses = await InternetAddress.lookup(
+    host,
+    type: InternetAddressType.any,
+  );
+  // R-11: приватные адреса отбрасываются до подключения (rebinding-защита).
   final public = addresses
       .where((a) => !isPrivateAddress(a))
       .toList(growable: false);
-  if (public.isEmpty) {
-    throw SocketException('DNS вернул только приватные адреса для $host');
+  return HostAddresses(
+    public: orderAddresses(public),
+    viaDoh: false,
+    dohLabel: dohLabel,
+    dohError: dohError,
+    systemLookup: true,
+  );
+}
+
+Future<ConnectionTask<Socket>> connectHostIpv4First(
+  String host,
+  int port, {
+  DohResolver? doh,
+  Duration addressBudget = const Duration(seconds: 8),
+}) async {
+  final resolved = await resolveHostAddresses(host, doh: doh);
+  final addresses = resolved.public;
+
+  if (addresses.isEmpty) {
+    // Отличаем «резолвер вернул только приватные» от «DNS не ответил».
+    if (resolved.viaDoh) {
+      throw SocketException('DoH вернул только приватные адреса для $host');
+    }
+    throw SocketException('DNS не вернул публичных адресов для $host');
   }
 
-  final ordered = orderAddresses(public);
-  if (ordered.isEmpty) {
-    throw SocketException('DNS не вернул адресов для $host');
-  }
+  return connectToAddresses(addresses, port, addressBudget: addressBudget);
+}
 
+/// Подключение по готовому списку адресов с бюджетом на каждый
+/// (облегчённый Happy Eyeballs). Виден тестам напрямую.
+Future<ConnectionTask<Socket>> connectToAddresses(
+  List<InternetAddress> addresses,
+  int port, {
+  Duration addressBudget = const Duration(seconds: 8),
+}) async {
   Object? lastError;
-  for (final address in ordered) {
+  for (final address in addresses) {
     // startConnect возвращает Future с задачей подключения.
     final task = await Socket.startConnect(address, port);
     try {
@@ -88,7 +177,7 @@ Future<ConnectionTask<Socket>> connectHostIpv4First(
       lastError = e;
     }
   }
-  throw lastError ?? SocketException('не удалось подключиться к $host:$port');
+  throw lastError ?? SocketException('не удалось подключиться');
 }
 
 /// IPv4-адреса идут первыми: на мобильных сетях IPv6 чаще отбрасывается

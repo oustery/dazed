@@ -79,6 +79,10 @@ class DazedPlatform {
           false;
     } on PlatformException {
       return false;
+    } on MissingPluginException {
+      // Реализация канала отсутствует (тесты, не-Android среда): запрос
+      // невозможен — молча считаем отказ, UI не должен падать.
+      return false;
     }
   }
 

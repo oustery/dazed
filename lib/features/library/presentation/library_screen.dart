@@ -2,11 +2,13 @@
 // отдельная задача миграции (см. README); подавление точечное.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/errors/app_error.dart';
+import '../../../core/network/network_status.dart';
 import '../../../core/text/search_normalizer.dart';
 import '../../../core/security/url_guard.dart';
 import '../../../design_system/components.dart';
@@ -45,6 +47,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Widget build(BuildContext context) {
     final s = ref.watch(stringsProvider);
     final library = ref.watch(libraryControllerProvider);
+    final net = ref.watch(networkStatusProvider).value ?? NetStatus.online;
 
     // Ссылка пришла извне (Share/ACTION_VIEW) — открываем экран добавления.
     ref.listen<String?>(incomingLinkProvider, (prev, next) {
@@ -54,9 +57,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       }
     });
 
-    return Scaffold(
+    // R-03: адаптивная раскладка. От 600 dp — двухпанельная (NavigationRail
+    // настроен в теме, но прежде не использовался нигде); от 840 dp —
+    // сетка карточек источников.
+    final width = MediaQuery.sizeOf(context).width;
+    final twoPane = width >= Ds.adaptivePaneMin;
+    final wide = width >= Ds.adaptiveGridMin;
+
+    final content = Scaffold(
       appBar: AppBar(
-        title: Text(s.libraryTitle),
+        // В двухпанельной раскладке заголовок стоит на панели, а не в appbar
+        // панели навигации.
+        automaticallyImplyLeading: !twoPane,
+        title: twoPane ? const SizedBox.shrink() : Text(s.libraryTitle),
         actions: [
           IconButton(
             tooltip: s.downloadsTitle,
@@ -149,11 +162,44 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         title: s.folderEmptyFiltered,
                         body: s.folderSearchScope,
                       )
-                    : ListView.builder(
-                        padding: const EdgeInsets.only(bottom: 96, top: 4),
-                        itemCount: sources.length,
-                        itemBuilder: (context, index) =>
-                            _SourceCard(source: sources[index]),
+                    : RefreshIndicator(
+                        // R-16: обновление библиотеки жестом. Физика
+                        // прокрутки «всегда тянущаяся» задана у списков
+                        // ниже — жест работает и на коротком списке.
+                        onRefresh: _refresh,
+                        child: wide
+                            ? GridView.builder(
+                                // R-03: сетка карточек от 840 dp.
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                padding: const EdgeInsets.only(
+                                  bottom: 96,
+                                  top: 4,
+                                  left: Ds.s8,
+                                  right: Ds.s8,
+                                ),
+                                gridDelegate:
+                                    const SliverGridDelegateWithMaxCrossAxisExtent(
+                                      maxCrossAxisExtent: 520,
+                                      mainAxisSpacing: Ds.s8,
+                                      crossAxisSpacing: Ds.s8,
+                                      childAspectRatio: 2.4,
+                                    ),
+                                itemCount: sources.length,
+                                itemBuilder: (context, index) => _SourceCard(
+                                  source: sources[index],
+                                  compact: true,
+                                ),
+                              )
+                            : ListView.builder(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                padding: const EdgeInsets.only(
+                                  bottom: 96,
+                                  top: 4,
+                                ),
+                                itemCount: sources.length,
+                                itemBuilder: (context, index) =>
+                                    _SourceCard(source: sources[index]),
+                              ),
                       ),
               ),
             ],
@@ -161,13 +207,79 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         },
       ),
     );
+
+    return Scaffold(
+      body: Column(
+        children: [
+          // R-15: баннер состояния сети — офлайн объяснён, библиотека
+          // (локальные данные) продолжает работать.
+          NetBanner(visible: net == NetStatus.offline, text: s.offlineBanner),
+          Expanded(
+            child: twoPane
+                ? Row(
+                    children: [
+                      NavigationRail(
+                        // R-03: двухпанельная навигация от 600 dp.
+                        selectedIndex: 0,
+                        extended: wide,
+                        onDestinationSelected: (i) {
+                          switch (i) {
+                            case 1:
+                              context.go('/downloads');
+                            case 2:
+                              context.go('/settings');
+                          }
+                        },
+                        destinations: [
+                          NavigationRailDestination(
+                            icon: const Icon(Icons.link_outlined),
+                            selectedIcon: const Icon(Icons.link_rounded),
+                            label: Text(s.libraryTitle),
+                          ),
+                          NavigationRailDestination(
+                            icon: const Icon(Icons.download_outlined),
+                            selectedIcon: const Icon(Icons.download_rounded),
+                            label: Text(s.downloadsTitle),
+                          ),
+                          NavigationRailDestination(
+                            icon: const Icon(Icons.settings_outlined),
+                            selectedIcon: const Icon(Icons.settings_rounded),
+                            label: Text(s.settingsTooltip),
+                          ),
+                        ],
+                      ),
+                      const VerticalDivider(width: 1),
+                      Expanded(child: content),
+                    ],
+                  )
+                : content,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// R-16: перезагрузка библиотеки из хранилища и подтверждение.
+  /// Библиотека локальна — обновление работает и без сети.
+  Future<void> _refresh() async {
+    ref.invalidate(libraryControllerProvider);
+    await ref.read(libraryControllerProvider.future);
+    if (!mounted) return;
+    HapticFeedback.selectionClick();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(ref.read(stringsProvider).libraryRefreshed)),
+    );
   }
 }
 
 class _SourceCard extends ConsumerWidget {
-  const _SourceCard({required this.source});
+  const _SourceCard({required this.source, this.compact = false});
 
   final LinkSource source;
+
+  /// R-03: компактный вид для сетки на широких окнах — одна строка
+  /// метаданных вместо трёх, иначе фиксированная ячейка переполняется.
+  final bool compact;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -211,44 +323,50 @@ class _SourceCard extends ConsumerWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (source.note.isNotEmpty)
-                  Text(
-                    source.note,
+            subtitle: compact
+                ? Text(
+                    providerName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall,
-                  ),
-                const SizedBox(height: 4),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    TagChip(label: providerName),
-                    if (source.provider == ProviderId.mailCloud)
-                      TagChip(
-                        label: s.tagExperimental,
-                        icon: Icons.science_outlined,
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (source.note.isNotEmpty)
+                        Text(
+                          source.note,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          TagChip(label: providerName),
+                          if (source.provider == ProviderId.mailCloud)
+                            TagChip(
+                              label: s.tagExperimental,
+                              icon: Icons.science_outlined,
+                            ),
+                          if (source.favorite)
+                            TagChip(
+                              label: s.favoritesSection,
+                              icon: Icons.star_outlined,
+                            ),
+                        ],
                       ),
-                    if (source.favorite)
-                      TagChip(
-                        label: s.favoritesSection,
-                        icon: Icons.star_outlined,
+                      const SizedBox(height: 4),
+                      Text(
+                        lastOpened,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.outline,
+                        ),
                       ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  lastOpened,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.outline,
+                    ],
                   ),
-                ),
-              ],
-            ),
-            isThreeLine: true,
+            isThreeLine: !compact,
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -272,9 +390,12 @@ class _SourceCard extends ConsumerWidget {
                           : theme.colorScheme.outline,
                     ),
                   ),
-                  onPressed: () => ref
-                      .read(libraryControllerProvider.notifier)
-                      .toggleFavorite(source.id),
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    ref
+                        .read(libraryControllerProvider.notifier)
+                        .toggleFavorite(source.id);
+                  },
                 ),
                 PopupMenuButton<String>(
                   onSelected: (value) async {

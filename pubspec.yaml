@@ -1,7 +1,7 @@
 name: dazed
 description: "Dazed — локальная библиотека публичных ссылок Яндекс Диска и Облака Mail.ru: просмотр и скачивание разрешённого контента без аккаунта."
 publish_to: "none"
-version: 0.1.7+1
+version: 0.1.8+1
 
 environment:
   sdk: ">=3.8.0 <4.0.0"
@@ -30,11 +30,14 @@ dependencies:
   crypto: ^3.0.6
   # Проверка подписи update manifest (Ed25519, чистый Dart)
   cryptography: ^2.7.0
+  file_picker: ^13.5.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  integration_test:
+    sdk: flutter
 
 flutter:
   uses-material-design: true

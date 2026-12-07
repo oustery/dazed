@@ -107,7 +107,7 @@ class AppHttpClient {
     http.Client? client,
     http.Client? plainClient,
     UrlGuard? guard,
-    this.userAgent = 'Dazed/0.1.6 (public cloud links library)',
+    this.userAgent = 'Dazed/0.1.8 (public cloud links library)',
     this.maxRedirects = 5,
     bool Function(Uri uri)? hostValidator,
     int? maxConcurrentGets,

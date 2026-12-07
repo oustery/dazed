@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../app/app.dart';
+import '../../../core/network/doh_resolver.dart';
 import '../../../l10n/strings.dart';
 
 /// Состояние настроек. Хранится в SharedPreferences (локально, без облака).
@@ -19,6 +20,8 @@ class SettingsState {
     required this.wifiOnly,
     required this.cacheLimitMb,
     required this.autoUpdateCheck,
+    required this.dohPreset,
+    this.dohCustomUrl = '',
   });
 
   final ThemeMode themeMode;
@@ -31,18 +34,29 @@ class SettingsState {
   /// Автоматическая проверка обновлений на старте (не чаще суток).
   final bool autoUpdateCheck;
 
+  /// R-17: DNS-over-HTTPS — выбор пресета (по умолчанию выключен:
+  /// системный DNS работает у большинства пользователей).
+  final DohPreset dohPreset;
+
+  /// R-17: собственный DoH-эндпоинт (только https).
+  final String dohCustomUrl;
+
   SettingsState copyWith({
     ThemeMode? themeMode,
     AppLanguage? language,
     bool? wifiOnly,
     int? cacheLimitMb,
     bool? autoUpdateCheck,
+    DohPreset? dohPreset,
+    String? dohCustomUrl,
   }) => SettingsState(
     themeMode: themeMode ?? this.themeMode,
     language: language ?? this.language,
     wifiOnly: wifiOnly ?? this.wifiOnly,
     cacheLimitMb: cacheLimitMb ?? this.cacheLimitMb,
     autoUpdateCheck: autoUpdateCheck ?? this.autoUpdateCheck,
+    dohPreset: dohPreset ?? this.dohPreset,
+    dohCustomUrl: dohCustomUrl ?? this.dohCustomUrl,
   );
 
   static const defaults = SettingsState(
@@ -51,6 +65,7 @@ class SettingsState {
     wifiOnly: true,
     cacheLimitMb: 512,
     autoUpdateCheck: true,
+    dohPreset: DohPreset.off,
   );
 }
 
@@ -60,7 +75,7 @@ class SettingsController extends Notifier<SettingsState> {
   @override
   SettingsState build() {
     final p = _prefs;
-    return SettingsState(
+    final state = SettingsState(
       themeMode: _decodeTheme(p.getString('theme.mode')),
       language: _decodeLanguage(p.getString('app.language')),
       wifiOnly:
@@ -70,7 +85,14 @@ class SettingsController extends Notifier<SettingsState> {
       autoUpdateCheck:
           p.getBool('updates.autoCheck') ??
           SettingsState.defaults.autoUpdateCheck,
+      dohPreset: _decodeDoh(p.getString('network.doh')),
+      dohCustomUrl: p.getString('network.dohCustom') ?? '',
     );
+    // R-17: включённый DoH применяется к сети приложения сразу при старте
+    // (и после восстановления настроек в тестах) — подключениям не нужно
+    // ждать первого обращения к настройкам.
+    DohGate.apply(state.dohPreset, customUrl: state.dohCustomUrl);
+    return state;
   }
 
   static ThemeMode _decodeTheme(String? v) => switch (v) {
@@ -83,6 +105,13 @@ class SettingsController extends Notifier<SettingsState> {
     'ru' => AppLanguage.russian,
     'en' => AppLanguage.english,
     _ => AppLanguage.system,
+  };
+
+  static DohPreset _decodeDoh(String? v) => switch (v) {
+    'cloudflare' => DohPreset.cloudflare,
+    'google' => DohPreset.google,
+    'custom' => DohPreset.custom,
+    _ => DohPreset.off,
   };
 
   void setThemeMode(ThemeMode mode) {
@@ -108,6 +137,18 @@ class SettingsController extends Notifier<SettingsState> {
   void setAutoUpdateCheck(bool value) {
     _prefs.setBool('updates.autoCheck', value);
     state = state.copyWith(autoUpdateCheck: value);
+  }
+
+  /// R-17: смена DoH-пресета. Валидность custom-URL проверяется здесь же —
+  /// невалидный сохраняется (пользователь видит ошибку в UI), но к сети не
+  /// применяется: резолвер соберётся только из корректного эндпоинта.
+  void setDoh(DohPreset preset, {String? customUrl}) {
+    _prefs.setString('network.doh', preset.name);
+    if (customUrl != null) {
+      _prefs.setString('network.dohCustom', customUrl.trim());
+    }
+    state = state.copyWith(dohPreset: preset, dohCustomUrl: customUrl?.trim());
+    DohGate.apply(state.dohPreset, customUrl: state.dohCustomUrl);
   }
 }
 

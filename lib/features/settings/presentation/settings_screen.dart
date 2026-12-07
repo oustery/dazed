@@ -2,11 +2,15 @@
 // отдельная задача миграции (см. README); подавление точечное.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/media/preview_cache.dart';
+import '../../../core/network/doh_resolver.dart';
 import '../../../design_system/tokens.dart';
 import '../../../l10n/strings.dart';
+import '../../library/application/library_controller.dart';
+import '../../library/data/library_transfer.dart';
 import '../../settings/application/settings_controller.dart';
 import '../../../app/platform_channel.dart';
 import '../../updates/presentation/update_flow.dart';
@@ -21,6 +25,18 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  // R-17: поле адреса собственного DoH-эндпоинта.
+  late final TextEditingController _dohUrlController = TextEditingController(
+    text: ref.read(settingsControllerProvider).dohCustomUrl,
+  );
+  bool _dohUrlValid = true;
+
+  @override
+  void dispose() {
+    _dohUrlController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(stringsProvider);
@@ -90,6 +106,65 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             value: settings.wifiOnly,
             onChanged: (v) => controller.setWifiOnly(v),
           ),
+          // R-17: DoH-резолвер. Пресет выбирается сегментами; для «Свой»
+          // появляется поле адреса. Применяется к сети сразу (DohGate).
+          ListTile(
+            leading: const Icon(Icons.dns_outlined),
+            title: Text(s.dohLabel),
+            subtitle: Text(s.dohDesc),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Ds.s16, 0, Ds.s16, 0),
+            child: SegmentedButton<DohPreset>(
+              segments: [
+                ButtonSegment(
+                  value: DohPreset.off,
+                  label: Text(s.dohOff),
+                  icon: const Icon(Icons.public_off_outlined),
+                ),
+                const ButtonSegment(
+                  value: DohPreset.cloudflare,
+                  label: Text('CF'),
+                ),
+                const ButtonSegment(value: DohPreset.google, label: Text('G')),
+                ButtonSegment(
+                  value: DohPreset.custom,
+                  label: Text(s.dohCustom),
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+              ],
+              selected: {settings.dohPreset},
+              onSelectionChanged: (set) {
+                HapticFeedback.selectionClick();
+                controller.setDoh(set.first);
+              },
+            ),
+          ),
+          if (settings.dohPreset == DohPreset.custom)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Ds.s16, Ds.s8, Ds.s16, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: _dohUrlController,
+                    keyboardType: TextInputType.url,
+                    decoration: InputDecoration(
+                      hintText: s.dohCustomHint,
+                      errorText: _dohUrlValid ? null : s.dohCustomInvalid,
+                    ),
+                    onChanged: (v) {
+                      setState(() {
+                        _dohUrlValid = isValidDohUrl(v);
+                      });
+                      if (_dohUrlValid) {
+                        controller.setDoh(DohPreset.custom, customUrl: v);
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
           _SectionHeader(s.sectionStorage),
           // Слайдер в подзаголовке: на узких экранах заголовок
           // «Лимит кеша предпросмотров» не сжимается до вертикального
@@ -148,6 +223,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               messenger.showSnackBar(SnackBar(content: Text(s.cacheCleared)));
               setState(() {});
             },
+          ),
+          // R-24: перенос библиотеки между устройствами (системный выбор
+          // файлов). Источники — секрет доступа: содержимое файла то же,
+          // что и локальный JSON, и не покидает устройство пользователя,
+          // кроме как в выбранный им файл.
+          _SectionHeader(s.libraryTitle),
+          ListTile(
+            leading: const Icon(Icons.ios_share_outlined),
+            title: Text(s.exportLibrary),
+            subtitle: Text(s.exportLibraryDesc),
+            onTap: () => _exportLibrary(context),
+          ),
+          ListTile(
+            leading: const Icon(Icons.save_alt_outlined),
+            title: Text(s.importLibrary),
+            subtitle: Text(s.importLibraryDesc),
+            onTap: () => _importLibrary(context),
           ),
           _SectionHeader(s.sectionAbout),
           SwitchListTile(
@@ -218,6 +310,41 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<void> _checkUpdates(BuildContext context) async {
     await runUpdateCheck(context, ref, force: true);
+  }
+
+  /// R-24: экспорт библиотеки через системный «сохранить файл».
+  Future<void> _exportLibrary(BuildContext context) async {
+    final s = ref.read(stringsProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    final json = ref.read(libraryControllerProvider.notifier).exportJson();
+    final saved = await ref
+        .read(libraryFilePortProvider)
+        .saveExport(fileName: 'dazed-library-export.json', content: json);
+    if (!saved) return;
+    messenger.showSnackBar(SnackBar(content: Text(s.exportSaved)));
+  }
+
+  /// R-24: импорт библиотеки из выбранного файла (дедупликация по publicId).
+  Future<void> _importLibrary(BuildContext context) async {
+    final s = ref.read(stringsProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final raw = await ref.read(libraryFilePortProvider).pickJson();
+      if (raw == null) return;
+      final result = await ref
+          .read(libraryControllerProvider.notifier)
+          .importJson(raw);
+      if (result is ImportFailure) {
+        messenger.showSnackBar(SnackBar(content: Text(s.importFailed)));
+        return;
+      }
+      final text = s.importDone
+          .replaceAll('{n}', '${result.added}')
+          .replaceAll('{d}', '${result.duplicates}');
+      messenger.showSnackBar(SnackBar(content: Text(text)));
+    } on FormatException {
+      messenger.showSnackBar(SnackBar(content: Text(s.importFailed)));
+    }
   }
 }
 
