@@ -44,6 +44,18 @@ jobs:
       - name: Verify formatting
         run: dart format --output=none --set-exit-if-changed .
 
+      - name: Strings codegen is fresh (R-07)
+        run: |
+          dart run tool/gen_strings.dart
+          git diff --exit-code lib/l10n/strings_keys.g.dart
+
+      # R-20: орфография идентификаторов и строк. Кириллица исключена
+      # регэкспом в dazed/.cspell.json (проверяются латинские слова).
+      - name: Spell check identifiers and strings (R-20)
+        run: >-
+          npx --yes cspell@9.4.0 --no-progress
+          'lib/**/*.dart' 'test/**/*.dart' 'tool/*.dart' 'README.md' 'CHANGELOG.md'
+
       - name: Analyze
         run: flutter analyze
 

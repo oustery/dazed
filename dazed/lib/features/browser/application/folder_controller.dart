@@ -1,0 +1,428 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../app/app.dart';
+import '../../../core/errors/app_error.dart';
+import '../../../core/network/cancellation.dart';
+import '../../../providers/contract/cloud_provider.dart';
+import '../../../providers/registry.dart';
+import '../../library/application/library_controller.dart';
+import '../../library/domain/link_source.dart';
+import '../data/folder_cache.dart';
+import '../../../providers/contract/folder_pagination.dart';
+
+/// Сегмент хлебной крошки.
+class Breadcrumb {
+  const Breadcrumb({required this.name, required this.identity});
+  final String name;
+  final String? identity; // null — корень публичной ссылки
+}
+
+/// Состояние экрана папки одного источника.
+class FolderState {
+  const FolderState({
+    required this.source,
+    required this.resolved,
+    required this.breadcrumbs,
+    required this.items,
+    required this.offset,
+    required this.hasMore,
+    required this.loadingMore,
+    required this.isGridView,
+    required this.sort,
+    required this.query,
+    this.total,
+    this.error,
+    this.isRootFile = false,
+  });
+
+  final LinkSource source;
+  final ResolvedLink resolved;
+  final List<Breadcrumb> breadcrumbs;
+  final List<CloudItem> items;
+  final int offset;
+  final bool hasMore;
+  final bool loadingMore;
+  final bool isGridView;
+  final FolderSort sort;
+  final String query;
+  final int? total;
+  final AppError? error;
+  final bool isRootFile;
+
+  FolderState copyWith({
+    List<Breadcrumb>? breadcrumbs,
+    List<CloudItem>? items,
+    int? offset,
+    bool? hasMore,
+    bool? loadingMore,
+    bool? isGridView,
+    FolderSort? sort,
+    String? query,
+    Object? total = _keep,
+    AppError? error,
+    bool clearError = false,
+  }) => FolderState(
+    source: source,
+    resolved: resolved,
+    breadcrumbs: breadcrumbs ?? this.breadcrumbs,
+    items: items ?? this.items,
+    offset: offset ?? this.offset,
+    hasMore: hasMore ?? this.hasMore,
+    loadingMore: loadingMore ?? this.loadingMore,
+    isGridView: isGridView ?? this.isGridView,
+    sort: sort ?? this.sort,
+    query: query ?? this.query,
+    total: total == _keep ? this.total : total as int?,
+    error: clearError ? null : (error ?? this.error),
+    isRootFile: isRootFile,
+  );
+
+  static const Object _keep = Object();
+}
+
+/// Контроллер папки: пагинация, сортировка, поиск по загруженному,
+/// хлебные крошки. Поиск — только по загруженной части папки (честно
+/// показывается в UI).
+class FolderController extends FamilyAsyncNotifier<FolderState, String> {
+  late ProviderRegistry _registry;
+
+  /// R-02: отменяется при dispose контроллера (уход с экрана, переход в
+  /// другую папку через invalidate) — пагинация перестаёт тратить лимиты.
+  CancellationToken? _cancelToken;
+
+  /// Пользователь нажал «Обновить» — эта сборка кеш не отдаёт.
+  bool _bypassCache = false;
+
+  @override
+  Future<FolderState> build(String sourceId) async {
+    _registry = ref.read(providerRegistryProvider);
+    final cancelToken = CancellationToken();
+    _cancelToken = cancelToken;
+    ref.onDispose(cancelToken.cancel);
+    _bypassCache = consumeFolderCacheBypass(sourceId);
+    // Читаем библиотеку один раз: изменение заметок/избранного не должно
+    // пересобирать и пере-запрашивать открытую папку. Экран доступен только
+    // после загрузки библиотеки, поэтому к этому моменту источник есть.
+    final library = ref.read(libraryControllerProvider).value;
+    final sources = library?.sources ?? const <LinkSource>[];
+    final matches = sources.where((s) => s.id == sourceId).toList();
+    if (matches.isEmpty) {
+      throw const NotFoundError('source-missing');
+    }
+    final source = matches.first;
+
+    final target = _registry.guard.detect(source.url);
+    if (target == null) throw const InvalidLinkError('source-url-invalid');
+    final provider = _registry.providerFor(target);
+    cancelToken.throwIfCancelled();
+    final resolved = await provider.resolve(target);
+    cancelToken.throwIfCancelled();
+
+    final initial = FolderState(
+      source: source,
+      resolved: resolved,
+      breadcrumbs: [Breadcrumb(name: resolved.displayName, identity: null)],
+      items: const [],
+      offset: 0,
+      hasMore: provider.capabilities.pagination,
+      loadingMore: true,
+      isGridView: false,
+      sort: const FolderSort(
+        FolderSortField.name,
+        FolderSortDirection.ascending,
+      ),
+      query: '',
+      isRootFile: resolved.isRootFile,
+    );
+
+    if (resolved.isRootFile) {
+      // Корневой файл: показываем единственный элемент.
+      final item = CloudItem(
+        name: resolved.displayName,
+        isFolder: false,
+        identity: '',
+        canDownload: true,
+        previewUrl: null,
+      );
+      final withFile = initial.copyWith(
+        items: [item],
+        hasMore: false,
+        loadingMore: false,
+      );
+      return withFile;
+    }
+    return _loadPage(
+      initial,
+      provider,
+      identity: null,
+      offset: 0,
+      cancelToken: cancelToken,
+    );
+  }
+
+  Future<FolderState> _loadPage(
+    FolderState base,
+    CloudProvider provider, {
+    required String? identity,
+    required int offset,
+    CancellationToken? cancelToken,
+  }) async {
+    final cache = ref.read(folderCacheProvider);
+    final key = cache.keyFor(
+      sourceId: base.source.id,
+      identity: identity,
+      offset: offset,
+      sort: base.sort,
+    );
+    // R-10: свежая страница из кеша заменяет сетевой запрос; первая
+    // страница дополнительно запускает фоновое обновление (SWR).
+    if (!_bypassCache) {
+      final cached = await cache.get(key);
+      if (cached != null) {
+        final merged = FolderMerger.merge(
+          existing: base.items,
+          fresh: cached.items,
+          sort: base.sort,
+          serverSorted: provider.capabilities.serverSort,
+        );
+        final result = base.copyWith(
+          items: merged,
+          offset: cached.nextOffset,
+          hasMore: cached.hasMore,
+          loadingMore: false,
+          total: cached.total,
+          clearError: true,
+        );
+        if (offset == 0) {
+          unawaited(_revalidateInBackground(provider, identity, result));
+        }
+        return result;
+      }
+    }
+    try {
+      final page = await provider.listFolder(
+        base.resolved,
+        itemIdentity: identity,
+        offset: offset,
+        limit: 50,
+        sort: provider.capabilities.serverSort ? base.sort : null,
+        cancelToken: cancelToken,
+      );
+      final merged = FolderMerger.merge(
+        existing: base.items,
+        fresh: page.items,
+        sort: base.sort,
+        serverSorted: provider.capabilities.serverSort,
+      );
+      unawaited(
+        cache.put(
+          key,
+          FolderCacheEntry(
+            items: page.items,
+            nextOffset: page.nextOffset,
+            hasMore: page.hasMore,
+            total: page.total,
+            cachedAt: DateTime.now(),
+          ),
+        ),
+      );
+      return base.copyWith(
+        items: merged,
+        offset: page.nextOffset,
+        hasMore: page.hasMore,
+        loadingMore: false,
+        total: page.total,
+        clearError: true,
+      );
+    } on AppError catch (e) {
+      // Отмена — не ошибка сети: её не надо показывать, экран уже мёртв.
+      if (e is CancelledError) rethrow;
+      if (base.items.isEmpty && offset == 0) rethrow;
+      return base.copyWith(loadingMore: false, error: e);
+    }
+  }
+
+  /// Stale-while-revalidate (R-10): после мгновенного показа кеш-страницы
+  /// первая страница тихо перезапрашивается. Результат применяется, только
+  /// если пользователь остался на той же папке и не ушёл дальше по страницам.
+  Future<void> _revalidateInBackground(
+    CloudProvider provider,
+    String? identity,
+    FolderState snapshot,
+  ) async {
+    final cache = ref.read(folderCacheProvider);
+    final key = cache.keyFor(
+      sourceId: snapshot.source.id,
+      identity: identity,
+      offset: 0,
+      sort: snapshot.sort,
+    );
+    try {
+      final page = await provider.listFolder(
+        snapshot.resolved,
+        itemIdentity: identity,
+        offset: 0,
+        limit: 50,
+        sort: provider.capabilities.serverSort ? snapshot.sort : null,
+        cancelToken: _cancelToken,
+      );
+      await cache.put(
+        key,
+        FolderCacheEntry(
+          items: page.items,
+          nextOffset: page.nextOffset,
+          hasMore: page.hasMore,
+          total: page.total,
+          cachedAt: DateTime.now(),
+        ),
+      );
+      final current = state.value;
+      if (current == null) return;
+      final sameFolder = current.breadcrumbs.last.identity == identity;
+      final untouched =
+          current.offset == snapshot.offset &&
+          !current.loadingMore &&
+          current.query.isEmpty;
+      if (!sameFolder || !untouched) return;
+      state = AsyncData(
+        current.copyWith(
+          items: FolderMerger.merge(
+            existing: const [],
+            fresh: page.items,
+            sort: current.sort,
+            serverSorted: provider.capabilities.serverSort,
+          ),
+          offset: page.nextOffset,
+          hasMore: page.hasMore,
+          total: page.total,
+          clearError: true,
+        ),
+      );
+    } on AppError {
+      // Сеть недоступна — остаёмся на кеш-страницах (офлайн-просмотр).
+    }
+  }
+
+  /// Слияние страниц: для серверной сортировки просто добавляем; для
+  /// клиентской — пересортировываем накопленное.
+  Future<void> loadMore() async {
+    final current = state.value;
+    if (current == null || current.loadingMore || !current.hasMore) return;
+    state = AsyncData(current.copyWith(loadingMore: true));
+    final provider = _registry.byId(current.resolved.providerId);
+    final identity = current.breadcrumbs.last.identity;
+    state = AsyncData(
+      await _loadPage(
+        current,
+        provider,
+        identity: identity,
+        offset: current.offset,
+        cancelToken: _cancelToken,
+      ),
+    );
+  }
+
+  Future<void> refresh() async {
+    final current = state.value;
+    if (current == null) return;
+    // Явное обновление: следующая сборка кеш не отдаёт (R-10).
+    markFolderCacheBypass(current.source.id);
+    ref.invalidateSelf();
+  }
+
+  Future<void> openSubFolder(CloudItem folder) async {
+    final current = state.value;
+    if (current == null || !folder.isFolder) return;
+    final crumbs = [
+      ...current.breadcrumbs,
+      Breadcrumb(name: folder.name, identity: folder.identity),
+    ];
+    await _openFolder(crumbs);
+  }
+
+  Future<void> openBreadcrumb(int index) async {
+    final current = state.value;
+    if (current == null) return;
+    if (index == current.breadcrumbs.length - 1) return;
+    final crumbs = current.breadcrumbs.sublist(0, index + 1);
+    await _openFolder(crumbs);
+  }
+
+  /// Переход в папку (подпапка или крошка): мгновенный показ из кеша,
+  /// затем фоновое обновление первой страницы (SWR).
+  Future<void> _openFolder(List<Breadcrumb> crumbs) async {
+    final current = state.value;
+    if (current == null) return;
+    final provider = _registry.byId(current.resolved.providerId);
+    final identity = crumbs.last.identity;
+    final next = current.copyWith(
+      breadcrumbs: crumbs,
+      items: const [],
+      offset: 0,
+      loadingMore: true,
+      query: '',
+      clearError: true,
+    );
+    state = AsyncData(next);
+    final cache = ref.read(folderCacheProvider);
+    final key = cache.keyFor(
+      sourceId: current.source.id,
+      identity: identity,
+      offset: 0,
+      sort: current.sort,
+    );
+    if (!_bypassCache) {
+      final cached = await cache.get(key);
+      if (cached != null && _cancelToken?.isCancelled != true) {
+        final shown = next.copyWith(
+          items: cached.items,
+          offset: cached.nextOffset,
+          hasMore: cached.hasMore,
+          total: cached.total,
+          loadingMore: false,
+        );
+        state = AsyncData(shown);
+        unawaited(_revalidateInBackground(provider, identity, shown));
+        return;
+      }
+    }
+    try {
+      final loaded = await _loadPage(
+        next,
+        provider,
+        identity: identity,
+        offset: 0,
+        cancelToken: _cancelToken,
+      );
+      state = AsyncData(loaded);
+    } on AppError catch (e) {
+      state = AsyncData(next.copyWith(loadingMore: false, error: e));
+    }
+  }
+
+  Future<void> setSort(FolderSort sort) async {
+    final current = state.value;
+    if (current == null) return;
+    state = AsyncData(current.copyWith(sort: sort));
+  }
+
+  void toggleView() {
+    final current = state.value;
+    if (current == null) return;
+    state = AsyncData(current.copyWith(isGridView: !current.isGridView));
+  }
+
+  void setQuery(String query) {
+    final current = state.value;
+    if (current == null) return;
+    // R-21: регистр/ё/диакритика нормализуются при сравнении.
+    state = AsyncData(current.copyWith(query: query.trim()));
+  }
+}
+
+final folderControllerProvider =
+    AsyncNotifierProvider.family<FolderController, FolderState, String>(
+      FolderController.new,
+    );
