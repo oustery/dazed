@@ -55,7 +55,7 @@ jobs:
           ED25519_PRIVATE_KEY: ${{ secrets.ED25519_PRIVATE_KEY }}
         run: tool/prepare_signing.sh
 
-      - name: Build release APKs (split per ABI: arm64, armv7, x86_64)
+      - name: "Build release APKs (split per ABI: arm64, armv7, x86_64)"
         run: flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64,android-x86_64
 
       - name: Verify APK signatures, package id, version code, ABI contents
