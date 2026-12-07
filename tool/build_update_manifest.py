@@ -45,8 +45,7 @@ def main() -> int:
     dist = Path("dist")
     apk_arm64 = dist / f"Dazed-{version}-arm64-v8a.apk"
     apk_armv7 = dist / f"Dazed-{version}-armeabi-v7a.apk"
-    apk_x8664 = dist / f"Dazed-{version}-x86_64.apk"  # R-14
-    for p in (apk_arm64, apk_armv7, apk_x8664):
+    for p in (apk_arm64, apk_armv7):
         if not p.exists():
             print(f"FAIL: missing {p}", file=sys.stderr)
             return 1
@@ -74,13 +73,6 @@ def main() -> int:
                 "sizeBytes": apk_armv7.stat().st_size,
                 "sha256": sha256_of(apk_armv7),
                 "versionCode": recorded("armv7"),
-            },
-            # R-14: ветка архитектуры для эмуляторов и Chromebook.
-            "x86_64": {
-                "fileName": apk_x8664.name,
-                "sizeBytes": apk_x8664.stat().st_size,
-                "sha256": sha256_of(apk_x8664),
-                "versionCode": recorded("x86_64"),
             },
         },
     }

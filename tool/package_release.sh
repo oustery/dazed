@@ -10,8 +10,6 @@ mkdir -p dist
 OUT=build/app/outputs/flutter-apk
 cp "$OUT/app-arm64-v8a-release.apk" "dist/Dazed-$VERSION-arm64-v8a.apk"
 cp "$OUT/app-armeabi-v7a-release.apk" "dist/Dazed-$VERSION-armeabi-v7a.apk"
-# R-14: x86_64 в релизе (эмуляторы и Chromebook).
-cp "$OUT/app-x86_64-release.apk" "dist/Dazed-$VERSION-x86_64.apk"
 
 ( cd dist && sha256sum Dazed-*.apk > SHA256SUMS )
 
