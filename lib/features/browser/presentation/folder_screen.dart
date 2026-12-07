@@ -662,8 +662,9 @@ class _CloudPreviewState extends ConsumerState<_CloudPreview> {
             ) !=
             MediaKind.image ||
         item.size == null ||
-        item.size! > 3 * 1024 * 1024)
+        item.size! > 3 * 1024 * 1024) {
       return;
+    }
     final state = ref.read(folderControllerProvider(widget.sourceId)).value;
     if (state == null) return;
     final provider = ref

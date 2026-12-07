@@ -103,7 +103,6 @@ class Strings {
   String get errNoNetworkBody => get('errNoNetworkBody');
 
   // Папка
-  String get filterAll => get('filterAll');
   String get filterFolders => get('filterFolders');
   String get filterImages => get('filterImages');
   String get filterVideos => get('filterVideos');
@@ -364,7 +363,6 @@ const Map<String, String> _ru = {
   'errNoNetworkBody':
       'Для работы с облачными ссылками нужно интернет-соединение.',
 
-  'filterAll': 'Все',
   'filterFolders': 'Папки',
   'filterImages': 'Фото',
   'filterVideos': 'Видео',
@@ -579,7 +577,6 @@ const Map<String, String> _en = {
   'errNoNetworkTitle': 'No network',
   'errNoNetworkBody': 'An internet connection is required for cloud links.',
 
-  'filterAll': 'All',
   'filterFolders': 'Folders',
   'filterImages': 'Photos',
   'filterVideos': 'Videos',
