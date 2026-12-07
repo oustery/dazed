@@ -135,6 +135,34 @@ void main() {
     expect(page.items[1].modified, isNull);
   });
 
+  test('listFolder сохраняет предоставленные провайдером превью', () async {
+    final payload = jsonEncode({
+      'status': 200,
+      'body': {
+        'type': 'folder',
+        'name': 'media',
+        'list': [
+          {
+            'type': 'file',
+            'name': 'clip.mp4',
+            'weblink': 'abc/def/clip.mp4',
+            'mime_type': 'video/mp4',
+            'preview': 'https://cloud.mail.ru/preview/clip',
+          },
+        ],
+      },
+    });
+    final mock = MailMock(folder: {'abc/def': (200, payload)}, dispatcher: []);
+    final provider = MailCloudProvider(httpClient: client(mock));
+    final target = const UrlGuard().requireLink(
+      'https://cloud.mail.ru/public/abc/def',
+    );
+    final link = await provider.resolve(target);
+    final page = await provider.listFolder(link);
+    expect(page.items.single.previewUrl, 'https://cloud.mail.ru/preview/clip');
+    expect(page.items.single.mimeType, 'video/mp4');
+  });
+
   test('HTTP 404 -> NotFoundError', () async {
     final mock = MailMock(folder: const {}, dispatcher: ['{}']);
     final provider = MailCloudProvider(httpClient: client(mock));

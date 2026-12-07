@@ -38,7 +38,7 @@ class _AddLinkScreenState extends ConsumerState<AddLinkScreen> {
       // Ссылка из Share intent могла прийти уже после открытия экрана.
       final incoming = ref.read(incomingLinkProvider);
       if ((incoming != null && incoming.isNotEmpty) && _url.text.isEmpty) {
-        _url.text = incoming;
+        setState(() => _url.text = incoming);
         ref.read(incomingLinkProvider.notifier).consume();
       }
     });
@@ -60,7 +60,7 @@ class _AddLinkScreenState extends ConsumerState<AddLinkScreen> {
         : providerRegistry.detect(_url.text.trim());
     ref.listen<String?>(incomingLinkProvider, (prev, next) {
       if (next != null && next.isNotEmpty) {
-        _url.text = next;
+        setState(() => _url.text = next);
         ref.read(incomingLinkProvider.notifier).consume();
       }
     });
@@ -75,10 +75,10 @@ class _AddLinkScreenState extends ConsumerState<AddLinkScreen> {
             keyboardType: TextInputType.url,
             autocorrect: false,
             enableSuggestions: false,
-            maxLines: 2,
+            maxLines: 1,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
-              hintText: s.addUrlHint,
+              labelText: s.addUrlHint,
               prefixIcon: const Icon(Icons.link_outlined),
               // Вставка + очистка: значок очистки появляется по мере ввода.
               suffixIcon: Row(
@@ -107,13 +107,16 @@ class _AddLinkScreenState extends ConsumerState<AddLinkScreen> {
           const SizedBox(height: 16),
           TextField(
             controller: _name,
-            decoration: InputDecoration(hintText: s.addNameHint),
+            decoration: InputDecoration(labelText: s.addNameHint),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _note,
             maxLines: 3,
-            decoration: InputDecoration(hintText: s.addNoteHint),
+            decoration: InputDecoration(
+              labelText: s.addNoteHint,
+              alignLabelWithHint: true,
+            ),
           ),
           const SizedBox(height: 24),
           if (_checking)

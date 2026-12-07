@@ -103,6 +103,12 @@ class Strings {
   String get errNoNetworkBody => get('errNoNetworkBody');
 
   // Папка
+  String get filterFolders => get('filterFolders');
+  String get filterImages => get('filterImages');
+  String get filterVideos => get('filterVideos');
+  String get filterAudio => get('filterAudio');
+  String get filterOther => get('filterOther');
+  String get folderLoadedScope => get('folderLoadedScope');
   String get folderSearchHint => get('folderSearchHint');
   String get folderSearchScope => get('folderSearchScope');
   String get folderEmpty => get('folderEmpty');
@@ -357,7 +363,14 @@ const Map<String, String> _ru = {
   'errNoNetworkBody':
       'Для работы с облачными ссылками нужно интернет-соединение.',
 
-  'folderSearchHint': 'Поиск в загруженной папке',
+  'filterFolders': 'Папки',
+  'filterImages': 'Фото',
+  'filterVideos': 'Видео',
+  'filterAudio': 'Аудио',
+  'filterOther': 'Другие',
+  'folderLoadedScope':
+      'Поиск и фильтры — по загруженным файлам. Сортировка Mail.ru — тоже.',
+  'folderSearchHint': 'Поиск по загруженным файлам',
   'folderSearchScope':
       'Поиск работает только по уже загруженным элементам папки, а не по всему облаку.',
   'folderEmpty': 'Папка пуста',
@@ -564,7 +577,14 @@ const Map<String, String> _en = {
   'errNoNetworkTitle': 'No network',
   'errNoNetworkBody': 'An internet connection is required for cloud links.',
 
-  'folderSearchHint': 'Search in the loaded folder',
+  'filterFolders': 'Folders',
+  'filterImages': 'Photos',
+  'filterVideos': 'Videos',
+  'filterAudio': 'Audio',
+  'filterOther': 'Other',
+  'folderLoadedScope':
+      'Search and filters cover loaded files. Mail.ru sorting does too.',
+  'folderSearchHint': 'Search loaded files',
   'folderSearchScope':
       'Search works only over the folder items already loaded, not the whole cloud.',
   'folderEmpty': 'Folder is empty',

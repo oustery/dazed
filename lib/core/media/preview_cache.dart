@@ -1,5 +1,9 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,39 +15,66 @@ import '../../features/settings/application/settings_controller.dart';
 /// Управляемый дисковый кеш предпросмотров: LRU, лимит из настроек
 /// (стартовое значение 512 МБ, раздел 6 плана).
 ///
-/// Ключ — стабильный URL превью (не временная ссылка загрузки); при
-/// очистке ничего «старого» не показывается как актуальное. Кеш плеера
-/// отдельно и не смешивается с этим кешем.
+/// Ключ — SHA-256 URL; временные адреса могут создавать новые записи после
+/// истечения. Кеш плеера отдельно и не смешивается с этим кешем.
 class PreviewCache {
-  PreviewCache({required this.dir, required this.limitBytes});
+  PreviewCache({
+    required this.dir,
+    required this.limitBytes,
+    AppHttpClient? httpClient,
+  }) : _http = httpClient ?? AppHttpClient();
 
   final Directory dir;
   final int limitBytes;
-  final AppHttpClient _http = AppHttpClient();
+  final AppHttpClient _http;
+  final Map<String, Future<File?>> _inFlight = {};
+  static const int _maxPreviewBytes = 5 * 1024 * 1024;
   final UrlGuard _guard = const UrlGuard();
 
-  /// Файл превью из кеша; при отсутствии — загрузка. null при ошибке.
-  Future<File?> fetch(String url) async {
+  /// A bounded preview download. Identical concurrent requests share one write.
+  Future<File?> fetch(String url, {Map<String, String>? headers}) {
+    return _inFlight.putIfAbsent(url, () async {
+      try {
+        return await _fetch(url, headers: headers);
+      } finally {
+        _inFlight.remove(url);
+      }
+    });
+  }
+
+  Future<File?> _fetch(String url, {Map<String, String>? headers}) async {
     final uri = Uri.tryParse(url);
     if (uri == null || !_guard.isAllowedDataHost(uri)) return null;
-
-    final key = _keyFor(url);
-    final file = File('${dir.path}${Platform.pathSeparator}$key');
-    if (await file.exists()) {
-      // Обновляем mtime как отметку использования (LRU).
-      try {
-        await file.setLastModified(DateTime.now());
-      } on FileSystemException {
-        // ignore
-      }
-      return file;
-    }
-
+    final key = sha256.convert(utf8.encode(url)).toString();
+    final file = File('${dir.path}${Platform.pathSeparator}p_$key');
     try {
-      final resp = await _http.get(uri, timeout: const Duration(seconds: 15));
-      if (resp.status != 200) return null;
-      if (resp.bodyBytes.isEmpty) return null;
-      await file.writeAsBytes(resp.bodyBytes, flush: true);
+      if (await file.exists()) {
+        await file.setLastModified(DateTime.now());
+        return file;
+      }
+      final response = await _http.getStream(
+        uri,
+        headers: headers,
+        timeout: const Duration(seconds: 15),
+      );
+      if (response.statusCode != 200 ||
+          (response.contentLength != null &&
+              response.contentLength! > _maxPreviewBytes)) {
+        await response.stream.listen((_) {}).cancel();
+        return null;
+      }
+      final bytes = BytesBuilder(copy: false);
+      var size = 0;
+      await for (final chunk in response.stream.timeout(
+        const Duration(seconds: 15),
+      )) {
+        size += chunk.length;
+        if (size > _maxPreviewBytes) return null;
+        bytes.add(chunk);
+      }
+      if (size == 0) return null;
+      await dir.create(recursive: true);
+      await file.writeAsBytes(bytes.takeBytes(), flush: true);
       unawaitedEnforce();
       return file;
     } catch (_) {
@@ -51,15 +82,7 @@ class PreviewCache {
     }
   }
 
-  String _keyFor(String url) {
-    final bytes = url.codeUnits;
-    var hash = 0xcbf29ce484222325;
-    for (final b in bytes) {
-      hash ^= b & 0xff;
-      hash = (hash * 0x100000001b3) & 0x7fffffffffffffff;
-    }
-    return 'p_${hash.toRadixString(36)}';
-  }
+  void close() => _http.close();
 
   /// Поддержка лимита: удаляем самые старые, пока кеш не впишется.
   Future<void> enforceLimit() async {
@@ -83,7 +106,7 @@ class PreviewCache {
   }
 
   void unawaitedEnforce() {
-    unawaited(enforceLimit());
+    unawaited(enforceLimit().catchError((_) {}));
   }
 
   Future<int> currentSize() async {
@@ -117,7 +140,9 @@ class PreviewCache {
 final previewCacheProvider = FutureProvider<PreviewCache>((ref) async {
   final dir = await ref.watch(previewCacheDirProvider.future);
   final limitMb = ref.watch(settingsControllerProvider).cacheLimitMb;
-  return PreviewCache(dir: dir, limitBytes: limitMb * 1024 * 1024);
+  final cache = PreviewCache(dir: dir, limitBytes: limitMb * 1024 * 1024);
+  ref.onDispose(cache.close);
+  return cache;
 });
 
 /// Виджет превью: файл из кеша или иконка-заглушка. Ошибки сети не
@@ -128,11 +153,13 @@ class PreviewImage extends ConsumerStatefulWidget {
     required this.url,
     this.icon,
     this.borderRadius,
+    this.headers,
   });
 
   final String? url;
   final IconData? icon;
   final BorderRadius? borderRadius;
+  final Map<String, String>? headers;
 
   @override
   ConsumerState<PreviewImage> createState() => _PreviewImageState();
@@ -140,35 +167,38 @@ class PreviewImage extends ConsumerStatefulWidget {
 
 class _PreviewImageState extends ConsumerState<PreviewImage> {
   File? _file;
-  bool _loading = false;
-  String? _loadedUrl;
+  int _generation = 0;
 
   @override
-  void dispose() {
-    super.dispose();
+  void initState() {
+    super.initState();
+    _load(widget.url);
+  }
+
+  @override
+  void didUpdateWidget(covariant PreviewImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url) {
+      _file = null;
+      _load(widget.url);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (widget.url != null && _loadedUrl != widget.url && !_loading) {
-      _loading = true;
-      _loadedUrl = widget.url;
-      _load();
-    }
-
     final theme = Theme.of(context);
     final content = _file != null
-        ? ClipRRect(
-            borderRadius: widget.borderRadius ?? BorderRadius.circular(8),
-            child: Image.file(
-              _file!,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => _icon(theme),
-            ),
+        ? Image.file(
+            _file!,
+            fit: BoxFit.cover,
+            width: double.infinity,
+            errorBuilder: (_, _, _) => _icon(theme),
           )
         : _icon(theme);
-
-    return AspectRatio(aspectRatio: 1, child: content);
+    return ClipRRect(
+      borderRadius: widget.borderRadius ?? BorderRadius.circular(8),
+      child: SizedBox.expand(child: content),
+    );
   }
 
   Widget _icon(ThemeData theme) => Container(
@@ -180,19 +210,15 @@ class _PreviewImageState extends ConsumerState<PreviewImage> {
     ),
   );
 
-  Future<void> _load() async {
+  Future<void> _load(String? url) async {
+    final generation = ++_generation;
+    if (url == null) return;
     try {
       final cache = await ref.read(previewCacheProvider.future);
-      final file = await cache.fetch(widget.url!);
-      if (mounted && file != null) {
-        setState(() => _file = file);
-      }
+      final file = await cache.fetch(url, headers: widget.headers);
+      if (mounted && generation == _generation) setState(() => _file = file);
     } catch (_) {
-      // Тишина: превью не критично.
-    } finally {
-      if (mounted) {
-        setState(() => _loading = false);
-      }
+      // A missing preview must not break the folder.
     }
   }
 }

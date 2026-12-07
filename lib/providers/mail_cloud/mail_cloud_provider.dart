@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import '../../core/errors/app_error.dart';
@@ -193,8 +192,11 @@ class MailCloudProvider implements CloudProvider {
       modified: mtime is int
           ? DateTime.fromMillisecondsSinceEpoch(mtime * 1000, isUtc: true)
           : null,
-      mimeType: null,
-      previewUrl: null,
+      mimeType: json['mime_type'] is String
+          ? json['mime_type'] as String
+          : null,
+      // Only use an explicit provider URL; PreviewCache enforces its host policy.
+      previewUrl: json['preview'] is String ? json['preview'] as String : null,
       canDownload: type != 'folder',
     );
   }
@@ -288,7 +290,9 @@ class MailCloudProvider implements CloudProvider {
       headers: {..._jsonHeaders(), 'Range': 'bytes=0-0'},
       timeout: const Duration(seconds: 20),
     );
-    unawaited(resp.stream.drain<void>().catchError((_) {}));
+    // A server may ignore Range and return the whole file. The headers are
+    // enough for this probe; cancel rather than downloading the body twice.
+    await resp.stream.listen((_) {}).cancel();
     final status = resp.statusCode;
     if (status == 200 || status == 206) return;
     throw mapProviderError(

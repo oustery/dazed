@@ -17,6 +17,7 @@ import '../../downloads/application/downloads_controller.dart';
 import '../../settings/application/settings_controller.dart';
 import '../../library/application/library_controller.dart';
 import '../application/folder_controller.dart';
+import '../application/folder_filter.dart';
 
 /// Экран «Папка»: название, breadcrumb, поиск в загруженном, сортировка,
 /// список/сетка, тип/размер/дата, пагинация, скелетон, повтор после ошибки.
@@ -215,6 +216,18 @@ class _FolderBody extends ConsumerStatefulWidget {
 }
 
 class _FolderBodyState extends ConsumerState<_FolderBody> {
+  FolderFilter _filter = FolderFilter.all;
+
+  @override
+  void didUpdateWidget(covariant _FolderBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.state.breadcrumbs.last.identity !=
+        widget.state.breadcrumbs.last.identity) {
+      widget.searchController.clear();
+      _filter = FolderFilter.all;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(stringsProvider);
@@ -223,50 +236,47 @@ class _FolderBodyState extends ConsumerState<_FolderBody> {
       folderControllerProvider(widget.sourceId).notifier,
     );
 
-    final filtered = state.query.isEmpty
-        ? state.items
-        : state.items
-              .where((item) => item.name.toLowerCase().contains(state.query))
-              .toList(growable: false);
+    final filtered = filterFolderItems(state.items, state.query, _filter);
 
     return Column(
       children: [
         // Хлебные крошки
-        SizedBox(
-          height: 44,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                for (var i = 0; i < state.breadcrumbs.length; i++) ...[
-                  if (i > 0)
-                    Icon(
-                      Icons.chevron_right_outlined,
-                      size: 16,
-                      color: Theme.of(context).colorScheme.outline,
-                    ),
-                  TextButton(
-                    onPressed: () => controller.openBreadcrumb(i),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      minimumSize: const Size(0, 32),
-                    ),
-                    child: Text(
-                      state.breadcrumbs[i].name,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: i == state.breadcrumbs.length - 1
-                            ? Theme.of(context).colorScheme.onSurface
-                            : Theme.of(context).colorScheme.primary,
+        if (state.breadcrumbs.length > 1)
+          SizedBox(
+            height: 44,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  for (var i = 0; i < state.breadcrumbs.length; i++) ...[
+                    if (i > 0)
+                      Icon(
+                        Icons.chevron_right_outlined,
+                        size: 16,
+                        color: Theme.of(context).colorScheme.outline,
                       ),
-                      maxLines: 1,
+                    TextButton(
+                      onPressed: () => controller.openBreadcrumb(i),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        minimumSize: const Size(0, 32),
+                      ),
+                      child: Text(
+                        state.breadcrumbs[i].name,
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: i == state.breadcrumbs.length - 1
+                              ? Theme.of(context).colorScheme.onSurface
+                              : Theme.of(context).colorScheme.primary,
+                        ),
+                        maxLines: 1,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
-        ),
         // Поиск в загруженной папке
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
@@ -288,6 +298,35 @@ class _FolderBodyState extends ConsumerState<_FolderBody> {
             ),
           ),
         ),
+        SizedBox(
+          height: 52,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            children: [
+              for (final filter in FolderFilter.values)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: FilterChip(
+                    label: Text(_filterLabel(filter, s)),
+                    selected: _filter == filter,
+                    onSelected: (_) => setState(() => _filter = filter),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (state.hasMore && !state.loadingMore)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                s.folderLoadedScope,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          ),
         if (state.error != null)
           ErrorBanner(
             // Текст и значок по фактическому коду, не всегда «сеть».
@@ -328,13 +367,13 @@ class _FolderBodyState extends ConsumerState<_FolderBody> {
                   )
                 : filtered.isEmpty
                 ? EmptyState(
-                    icon: state.query.isEmpty
+                    icon: state.query.isEmpty && _filter == FolderFilter.all
                         ? Icons.folder_open_outlined
                         : Icons.search_off_outlined,
-                    title: state.query.isEmpty
+                    title: state.query.isEmpty && _filter == FolderFilter.all
                         ? s.folderEmpty
                         : s.folderEmptyFiltered,
-                    body: state.query.isEmpty ? '' : s.folderSearchScope,
+                    body: state.hasMore ? s.folderSearchScope : '',
                   )
                 : (state.isGridView
                       ? _buildGrid(context, filtered, s)
@@ -362,6 +401,15 @@ class _FolderBodyState extends ConsumerState<_FolderBody> {
       ],
     );
   }
+
+  String _filterLabel(FolderFilter filter, Strings s) => switch (filter) {
+    FolderFilter.all => s.filterAll,
+    FolderFilter.folders => s.filterFolders,
+    FolderFilter.images => s.filterImages,
+    FolderFilter.videos => s.filterVideos,
+    FolderFilter.audio => s.filterAudio,
+    FolderFilter.other => s.filterOther,
+  };
 
   Widget _buildList(BuildContext context, List<CloudItem> items, Strings s) {
     return ListView.builder(
@@ -439,35 +487,49 @@ class _ItemTile extends ConsumerWidget {
     Future<void> onLongPress() => _startDownload(context, ref);
 
     if (compact) {
-      return InkWell(
-        onTap: open,
-        onLongPress: onLongPress,
-        borderRadius: BorderRadius.circular(Ds.r12),
-        child: Column(
-          children: [
-            Expanded(
-              child: item.previewUrl != null && !item.isFolder
-                  ? PreviewImage(url: item.previewUrl)
-                  : Container(
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(Ds.r12),
+      return Card(
+        clipBehavior: Clip.antiAlias,
+        margin: EdgeInsets.zero,
+        child: InkWell(
+          onTap: open,
+          onLongPress: item.isFolder ? null : onLongPress,
+          borderRadius: BorderRadius.circular(Ds.r12),
+          child: Column(
+            children: [
+              Expanded(
+                child:
+                    !item.isFolder &&
+                        (kind == MediaKind.image || kind == MediaKind.video)
+                    ? _CloudPreview(
+                        item: item,
+                        sourceId: sourceId,
+                        icon: _iconFor(item, kind),
+                      )
+                    : Container(
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(Ds.r12),
+                        ),
+                        child: Icon(
+                          _iconFor(item, kind),
+                          size: 36,
+                          color: theme.colorScheme.outline,
+                        ),
                       ),
-                      child: Icon(
-                        _iconFor(item, kind),
-                        size: 36,
-                        color: theme.colorScheme.outline,
-                      ),
-                    ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              item.name,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelMedium,
-            ),
-          ],
+              ),
+              const SizedBox(height: 4),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Text(
+                  item.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelMedium,
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -475,13 +537,16 @@ class _ItemTile extends ConsumerWidget {
     return Card(
       child: ListTile(
         onTap: open,
-        onLongPress: onLongPress,
-        leading: !item.isFolder && item.previewUrl != null
+        onLongPress: item.isFolder ? null : onLongPress,
+        leading:
+            !item.isFolder &&
+                (kind == MediaKind.image || kind == MediaKind.video)
             ? SizedBox(
                 width: 44,
                 height: 44,
-                child: PreviewImage(
-                  url: item.previewUrl,
+                child: _CloudPreview(
+                  item: item,
+                  sourceId: sourceId,
                   icon: _iconFor(item, kind),
                 ),
               )
@@ -546,4 +611,81 @@ class _ItemTile extends ConsumerWidget {
       );
     }
   }
+}
+
+/// Uses provider thumbnails when available. For small photos only, an original
+/// download is a bounded fallback when the provider has no thumbnail API.
+class _CloudPreview extends ConsumerStatefulWidget {
+  const _CloudPreview({
+    required this.item,
+    required this.sourceId,
+    required this.icon,
+  });
+  final CloudItem item;
+  final String sourceId;
+  final IconData icon;
+
+  @override
+  ConsumerState<_CloudPreview> createState() => _CloudPreviewState();
+}
+
+class _CloudPreviewState extends ConsumerState<_CloudPreview> {
+  String? _url;
+  Map<String, String>? _headers;
+  int _generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(covariant _CloudPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.item.identity != widget.item.identity ||
+        oldWidget.sourceId != widget.sourceId ||
+        oldWidget.item.previewUrl != widget.item.previewUrl) {
+      _resolve();
+    }
+  }
+
+  Future<void> _resolve() async {
+    final generation = ++_generation;
+    _url = widget.item.previewUrl;
+    _headers = null;
+    if (_url != null) return;
+    final item = widget.item;
+    if (const MediaTypeDetector().detect(
+              mimeType: item.mimeType,
+              fileName: item.name,
+            ) !=
+            MediaKind.image ||
+        item.size == null ||
+        item.size! > 3 * 1024 * 1024) {
+      return;
+    }
+    final state = ref.read(folderControllerProvider(widget.sourceId)).value;
+    if (state == null) return;
+    final provider = ref
+        .read(providerRegistryProvider)
+        .byId(state.resolved.providerId);
+    try {
+      final url = await provider.resolveDownloadUrl(
+        state.resolved,
+        identity: item.identity,
+      );
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _url = url;
+        _headers = provider.downloadHeaders();
+      });
+    } catch (_) {
+      // Unavailable thumbnails are represented by an icon.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      PreviewImage(url: _url, icon: widget.icon, headers: _headers);
 }
