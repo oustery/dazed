@@ -45,6 +45,28 @@ void main() {
     expect(find.text('Яндекс Диск'), findsOneWidget);
   });
 
+  testWidgets('TagChip fits narrow widths and large text', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 100,
+              child: MediaQuery(
+                data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+                child: TagChip(
+                  label: 'экспериментально',
+                  icon: Icons.science_outlined,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   test('Strings.resolve: локализация RU/EN и системного кода', () {
     expect(Strings.resolve(AppLanguage.russian).libraryTitle, 'Библиотека');
     expect(Strings.resolve(AppLanguage.english).libraryTitle, 'Library');

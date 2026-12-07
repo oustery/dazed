@@ -5,6 +5,7 @@ import '../../../providers/contract/cloud_provider.dart';
 import '../../../providers/registry.dart';
 import '../../library/application/library_controller.dart';
 import '../../library/domain/link_source.dart';
+import 'folder_filter.dart';
 
 /// Сегмент хлебной крошки.
 class Breadcrumb {
@@ -81,6 +82,7 @@ class FolderState {
 /// показывается в UI).
 class FolderController extends FamilyAsyncNotifier<FolderState, String> {
   late ProviderRegistry _registry;
+  int _generation = 0;
 
   @override
   Future<FolderState> build(String sourceId) async {
@@ -181,49 +183,40 @@ class FolderController extends FamilyAsyncNotifier<FolderState, String> {
   }) {
     final all = [...existing, ...page];
     if (serverSorted) return all;
-    all.sort(_comparator(sort));
-    return all;
-  }
-
-  static int Function(CloudItem, CloudItem) _comparator(FolderSort sort) {
-    int dir = sort.direction == FolderSortDirection.ascending ? 1 : -1;
-    return (a, b) {
-      int r;
-      switch (sort.field) {
-        case FolderSortField.name:
-          r = a.name.toLowerCase().compareTo(b.name.toLowerCase());
-          // Папки всегда впереди при сортировке по имени
-          if (a.isFolder != b.isFolder) {
-            return a.isFolder ? -1 : 1;
-          }
-        case FolderSortField.date:
-          final am = a.modified?.millisecondsSinceEpoch ?? 0;
-          final bm = b.modified?.millisecondsSinceEpoch ?? 0;
-          r = am.compareTo(bm);
-        case FolderSortField.size:
-          r = (a.size ?? 0).compareTo(b.size ?? 0);
-      }
-      return dir * r;
-    };
+    return sortFolderItems(all, sort);
   }
 
   Future<void> loadMore() async {
     final current = state.value;
     if (current == null || current.loadingMore || !current.hasMore) return;
-    state = AsyncData(current.copyWith(loadingMore: true));
+    final generation = _generation;
+    state = AsyncData(current.copyWith(loadingMore: true, clearError: true));
     final provider = _registry.byId(current.resolved.providerId);
-    final identity = current.breadcrumbs.last.identity;
-    state = AsyncData(
-      await _loadPage(
+    try {
+      final loaded = await _loadPage(
         current,
         provider,
-        identity: identity,
+        identity: current.breadcrumbs.last.identity,
         offset: current.offset,
-      ),
-    );
+      );
+      if (generation != _generation || state.value == null) return;
+      final latest = state.value!;
+      state = AsyncData(
+        loaded.copyWith(
+          query: latest.query,
+          isGridView: latest.isGridView,
+          sort: latest.sort,
+        ),
+      );
+    } on AppError catch (e) {
+      if (generation == _generation && state.value != null) {
+        state = AsyncData(state.value!.copyWith(loadingMore: false, error: e));
+      }
+    }
   }
 
   Future<void> refresh() async {
+    _generation++;
     ref.invalidateSelf();
   }
 
@@ -231,6 +224,7 @@ class FolderController extends FamilyAsyncNotifier<FolderState, String> {
     final current = state.value;
     if (current == null || !folder.isFolder) return;
     final provider = _registry.byId(current.resolved.providerId);
+    final generation = ++_generation;
     final crumbs = [
       ...current.breadcrumbs,
       Breadcrumb(name: folder.name, identity: folder.identity),
@@ -239,6 +233,8 @@ class FolderController extends FamilyAsyncNotifier<FolderState, String> {
       breadcrumbs: crumbs,
       items: const [],
       offset: 0,
+      hasMore: true,
+      total: null,
       loadingMore: true,
       query: '',
       clearError: true,
@@ -251,9 +247,16 @@ class FolderController extends FamilyAsyncNotifier<FolderState, String> {
         identity: folder.identity,
         offset: 0,
       );
-      state = AsyncData(loaded);
+      if (generation == _generation && state.value != null) {
+        final latest = state.value!;
+        state = AsyncData(
+          loaded.copyWith(query: latest.query, isGridView: latest.isGridView),
+        );
+      }
     } on AppError catch (e) {
-      state = AsyncData(next.copyWith(loadingMore: false, error: e));
+      if (generation == _generation && state.value != null) {
+        state = AsyncData(state.value!.copyWith(loadingMore: false, error: e));
+      }
     }
   }
 
@@ -262,11 +265,14 @@ class FolderController extends FamilyAsyncNotifier<FolderState, String> {
     if (current == null) return;
     if (index == current.breadcrumbs.length - 1) return;
     final provider = _registry.byId(current.resolved.providerId);
+    final generation = ++_generation;
     final crumbs = current.breadcrumbs.sublist(0, index + 1);
     final next = current.copyWith(
       breadcrumbs: crumbs,
       items: const [],
       offset: 0,
+      hasMore: true,
+      total: null,
       loadingMore: true,
       query: '',
       clearError: true,
@@ -280,16 +286,66 @@ class FolderController extends FamilyAsyncNotifier<FolderState, String> {
         identity: identity,
         offset: 0,
       );
-      state = AsyncData(loaded);
+      if (generation == _generation && state.value != null) {
+        final latest = state.value!;
+        state = AsyncData(
+          loaded.copyWith(query: latest.query, isGridView: latest.isGridView),
+        );
+      }
     } on AppError catch (e) {
-      state = AsyncData(next.copyWith(loadingMore: false, error: e));
+      if (generation == _generation && state.value != null) {
+        state = AsyncData(state.value!.copyWith(loadingMore: false, error: e));
+      }
     }
   }
 
   Future<void> setSort(FolderSort sort) async {
     final current = state.value;
     if (current == null) return;
-    state = AsyncData(current.copyWith(sort: sort));
+    final provider = _registry.byId(current.resolved.providerId);
+    if ((!provider.capabilities.serverSort &&
+            !(current.loadingMore && current.items.isEmpty)) ||
+        current.isRootFile) {
+      // Local sorting only covers loaded pages. An in-flight page uses the
+      // old sort, so invalidate it and permit a fresh load.
+      _generation++;
+      state = AsyncData(
+        current.copyWith(
+          sort: sort,
+          items: sortFolderItems(current.items, sort),
+          loadingMore: false,
+        ),
+      );
+      return;
+    }
+    final generation = ++_generation;
+    final next = current.copyWith(
+      sort: sort,
+      items: const [],
+      offset: 0,
+      total: null,
+      hasMore: true,
+      loadingMore: true,
+      clearError: true,
+    );
+    state = AsyncData(next);
+    try {
+      final loaded = await _loadPage(
+        next,
+        provider,
+        identity: next.breadcrumbs.last.identity,
+        offset: 0,
+      );
+      if (generation != _generation || state.value == null) return;
+      final latest = state.value!;
+      state = AsyncData(
+        loaded.copyWith(query: latest.query, isGridView: latest.isGridView),
+      );
+    } on AppError catch (e) {
+      if (generation == _generation && state.value != null) {
+        state = AsyncData(state.value!.copyWith(loadingMore: false, error: e));
+      }
+    }
   }
 
   void toggleView() {
