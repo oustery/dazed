@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
 import '../errors/app_error.dart';
+import '../log/log_service.dart';
 import '../security/url_guard.dart';
 import 'connect_factory.dart';
 import 'redirect_policy.dart';
@@ -109,7 +110,7 @@ class AppHttpClient {
     UrlGuard? guard,
     // v0.1.9: версия в UA — литерал, но тест test/core/app_http_test.dart
     // сверяет её с pubspec (упреждение дрейфа версий между релизами).
-    this.userAgent = 'Dazed/0.1.12 (public cloud links library)',
+    this.userAgent = 'Dazed/0.1.13 (public cloud links library)',
     this.maxRedirects = 5,
     bool Function(Uri uri)? hostValidator,
     int? maxConcurrentGets,
@@ -208,6 +209,12 @@ class AppHttpClient {
         timeout: timeout,
       );
       final body = await response.stream.toBytes().timeout(timeout);
+      // v0.1.13: итог запроса — в журнал (полный лог).
+      LogService.I.info(
+        LogCategory.http,
+        'GET ${uri.host}${uri.path} → ${response.statusCode}'
+        ' (${body.length} B)',
+      );
       return GuardedResponse(
         status: response.statusCode,
         headers: response.headers,
@@ -239,17 +246,43 @@ class AppHttpClient {
     required Map<String, String> headers,
     required Duration timeout,
   }) async {
-    // R-09: выбор клиента (фабричный/простой) и повторная попытка —
-    // стратегия TransportFallback; здесь только подготовка попыток.
-    return _transportFallback.send(
-      withPrimary: () => _sendGuardedWith(request, headers, timeout, client),
-      withPlain: () => _sendGuardedWith(
-        _cloneRequest(request),
-        headers,
-        timeout,
-        _ensurePlainClient(),
-      ),
+    // v0.1.13: полный лог — старт запроса, ошибка, длительность.
+    final log = LogService.I;
+    final sw = Stopwatch()..start();
+    log.debug(
+      LogCategory.http,
+      '→ ${request.method} ${request.url.host}${request.url.path}',
     );
+    try {
+      final response = await _transportFallback.send(
+        withPrimary: () => _sendGuardedWith(request, headers, timeout, client),
+        withPlain: () => _sendGuardedWith(
+          _cloneRequest(request),
+          headers,
+          timeout,
+          _ensurePlainClient(),
+        ),
+      );
+      sw.stop();
+      log.debug(
+        LogCategory.http,
+        '← ${response.statusCode} от ${request.url.host}'
+        ' (${sw.elapsedMilliseconds} ms)',
+      );
+      return response;
+    } on AppError catch (e) {
+      sw.stop();
+      log.error(
+        LogCategory.http,
+        '✗ ${request.method} ${request.url.host}${request.url.path}:'
+        ' ${e.code} (${sw.elapsedMilliseconds} ms)',
+        e.detail,
+      );
+      rethrow;
+    } on Object {
+      sw.stop();
+      rethrow;
+    }
   }
 
   Future<http.StreamedResponse> _sendGuardedWith(

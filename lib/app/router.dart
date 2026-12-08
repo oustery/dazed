@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/log/log_service.dart';
 import '../features/library/presentation/add_link_screen.dart';
 import '../features/library/presentation/library_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
@@ -14,6 +15,8 @@ import '../features/playback/presentation/video_player_screen.dart';
 final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: '/',
+    // Каждый переход экрана — запись в журнале (v0.1.13).
+    observers: [LogNavigatorObserver()],
     routes: [
       GoRoute(
         path: '/',

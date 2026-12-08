@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/log/log_service.dart';
 import '../../../core/media/preview_cache.dart';
 import '../../../core/network/doh_resolver.dart';
 import '../../../design_system/tokens.dart';
@@ -14,6 +15,7 @@ import '../../library/data/library_transfer.dart';
 import '../../settings/application/settings_controller.dart';
 import '../../../app/platform_channel.dart';
 import '../../updates/presentation/update_flow.dart';
+import 'log_screen.dart';
 
 /// Экран «Настройки»: тема, язык, кеш, сеть, приватность, версия,
 /// ручная проверка обновления (раздел 3 плана).
@@ -240,6 +242,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             title: Text(s.importLibrary),
             subtitle: Text(s.importLibraryDesc),
             onTap: () => _importLibrary(context),
+          ),
+          _SectionHeader(s.sectionDiagnostics),
+          ListTile(
+            leading: const Icon(Icons.receipt_long_outlined),
+            title: Text(s.logTitle),
+            subtitle: Text(s.logDesc),
+            trailing: ListenableBuilder(
+              listenable: LogService.I,
+              builder: (context, _) => Text(
+                '${LogService.I.entries.length}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.outline,
+                ),
+              ),
+            ),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (context) => const LogScreen()),
+            ),
           ),
           _SectionHeader(s.sectionAbout),
           SwitchListTile(

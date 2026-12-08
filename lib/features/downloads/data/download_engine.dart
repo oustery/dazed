@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../../../core/errors/app_error.dart';
+import '../../../core/log/log_service.dart';
 import '../../../core/network/app_http.dart';
 import '../../../core/security/sanitize.dart';
 import '../../../providers/contract/cloud_provider.dart';
@@ -111,6 +112,10 @@ class DownloadEngine {
     final taskDir = Directory(
       '${workRoot.path}${Platform.pathSeparator}t_${task.id}',
     );
+    LogService.I.info(
+      LogCategory.downloads,
+      'download start: ${task.fileName} (task ${task.id})',
+    );
     if (isCancelRequested()) {
       await _deleteDir(taskDir);
       throw const CancelledError('before-start');
@@ -159,6 +164,10 @@ class DownloadEngine {
             lastModified: journal?.lastModified,
             fileName: safeName,
           ),
+        );
+        LogService.I.info(
+          LogCategory.downloads,
+          'download pause: $safeName на $received B',
         );
         throw const PausedSignal();
       }
@@ -323,6 +332,11 @@ class DownloadEngine {
             workRoot,
           );
           onProgress(received, totalSize ?? received, 0);
+          LogService.I.info(
+            LogCategory.downloads,
+            'download ok: $safeName ($received B,'
+            ' попытка $attempt/$_maxRetries)',
+          );
           return DownloadResult(
             finalPath: '${workRoot.path}${Platform.pathSeparator}$safeName',
             sizeBytes: received,
@@ -356,6 +370,12 @@ class DownloadEngine {
         rethrow;
       } on AppError catch (e) {
         lastError = e;
+        LogService.I.warn(
+          LogCategory.downloads,
+          'download: попытка $attempt/$_maxRetries не удалась — ${e.code}'
+          ' (файл ${task.fileName})',
+          e.detail,
+        );
         // 403/404/квота не маскируются бесконечными повторами.
         if (e is NotFoundError ||
             e is AccessDeniedError ||
@@ -367,6 +387,11 @@ class DownloadEngine {
         await _backoff(e, attempt);
       } catch (e) {
         lastError = e;
+        LogService.I.warn(
+          LogCategory.downloads,
+          'download: попытка $attempt/$_maxRetries не удалась —'
+          ' ${e.runtimeType} (файл ${task.fileName})',
+        );
         if (attempt == _maxRetries) {
           throw NetworkError('download-failed:${e.runtimeType}');
         }

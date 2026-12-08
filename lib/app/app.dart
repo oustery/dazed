@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../design_system/theme.dart';
+import '../core/log/log_service.dart';
 import '../features/browser/data/folder_cache.dart';
 import '../features/settings/application/settings_controller.dart';
 import 'platform_channel.dart';
@@ -29,8 +30,28 @@ class DazedApp extends ConsumerStatefulWidget {
   ConsumerState<DazedApp> createState() => _DazedAppState();
 }
 
-class _DazedAppState extends ConsumerState<DazedApp> {
+class _DazedAppState extends ConsumerState<DazedApp>
+    with WidgetsBindingObserver {
   bool _notifPermissionAsked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Жизненный цикл приложения — в журнал (v0.1.13): паузы/возвраты
+    // помогают сопоставить полевой отчёт с моментом обрыва загрузки.
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    LogService.I.info(LogCategory.lifecycle, 'app lifecycle: ${state.name}');
+  }
 
   /// Разрешение на уведомления (Android 13+): один системный запрос при
   /// первом запуске; отказ запоминается и не повторяется. Сетевая работа

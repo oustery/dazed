@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../../core/errors/app_error.dart';
+import '../../core/log/log_service.dart';
 import '../../core/network/app_http.dart';
 import '../../core/network/cancellation.dart';
 import '../../core/util/isolate_json.dart';
@@ -93,6 +94,7 @@ class MailCloudProvider implements CloudProvider {
 
   @override
   Future<ResolvedLink> resolve(LinkTarget target) async {
+    LogService.I.info(LogCategory.provider, 'mail: resolve ${target.publicId}');
     final body = await _fetchFolderBody(target.publicId, limit: 1);
     // v0.1.9: разбор без исключений приведения типа — любой неожиданный
     // тип поля означает «формат изменился» (ProviderChangedError), а не
@@ -107,6 +109,7 @@ class MailCloudProvider implements CloudProvider {
     if (type != 'file' && type != 'folder') {
       throw const ProviderChangedError('resolve-unknown-type');
     }
+    LogService.I.info(LogCategory.provider, 'mail: resolve ok — $type «$name»');
     return ResolvedLink(
       providerId: id,
       displayName: name,
@@ -143,7 +146,17 @@ class MailCloudProvider implements CloudProvider {
         .map(_parseItem)
         .toList(growable: false);
     // R-08: total не гарантирован — hasMore по полноте страницы.
-    return FolderPaginator.build(items: parsed, offset: offset, limit: limit);
+    final page = FolderPaginator.build(
+      items: parsed,
+      offset: offset,
+      limit: limit,
+    );
+    LogService.I.info(
+      LogCategory.provider,
+      'mail: list ${page.items.length} items'
+      ' (offset $offset, hasMore=${page.hasMore}, weblink $weblink)',
+    );
+    return page;
   }
 
   Future<Map<String, dynamic>> _fetchFolderBody(
@@ -275,6 +288,12 @@ class MailCloudProvider implements CloudProvider {
     // dispatcher-http-400) не завершает поиск — включает следующую
     // попытку, как и неудачный probe.
     for (var attempt = 0; attempt < 3; attempt++) {
+      final source = attempt < 2 ? 'dispatcher' : 'page-shard';
+      LogService.I.info(
+        LogCategory.provider,
+        'mail: download-url попытка ${attempt + 1}/3 ($source),'
+        ' weblink $weblink',
+      );
       final Uri? base;
       try {
         base = attempt < 2
@@ -291,6 +310,10 @@ class MailCloudProvider implements CloudProvider {
       final url = 'https://${base.host}${base.path}/${_encodeWeblink(weblink)}';
       try {
         await _probe(url);
+        LogService.I.info(
+          LogCategory.provider,
+          'mail: download-url ok ($source)',
+        );
         return url;
       } on AppError catch (e) {
         lastError = e;

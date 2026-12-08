@@ -6,6 +6,7 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors/app_error.dart';
+import '../../../core/log/log_service.dart';
 import '../../../core/network/app_http.dart' show describeTransportError;
 import '../../../providers/registry.dart';
 import '../domain/link_source.dart';
@@ -101,8 +102,18 @@ class LibraryController extends AsyncNotifier<LibraryState> {
       final updated = [...current, source]..sort(_byFavoriteThenAdded);
       await store.save(updated);
       state = AsyncData(LibraryState(sources: updated, storeReady: true));
+      LogService.I.info(
+        LogCategory.library,
+        'library: добавлен источник «${source.title}»'
+        ' (${target.provider.name}, ${target.publicId})',
+      );
       return AddOk(source);
     } on AppError catch (e) {
+      LogService.I.warn(
+        LogCategory.library,
+        'library: добавление не удалось — ${e.code} (${target.publicId})',
+        e.detail,
+      );
       return AddError(e.code, e.detail);
     } on TimeoutException {
       return const AddError('network', 'timeout');

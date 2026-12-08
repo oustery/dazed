@@ -1,4 +1,5 @@
 import '../../core/errors/app_error.dart';
+import '../../core/log/log_service.dart';
 import '../../core/network/app_http.dart';
 import '../../core/network/cancellation.dart';
 import '../../core/util/isolate_json.dart';
@@ -81,6 +82,10 @@ class YandexDiskProvider implements CloudProvider {
     if (type == null) {
       throw const ProviderChangedError('resolve-no-type');
     }
+    LogService.I.info(
+      LogCategory.provider,
+      'yandex: resolve ok — $type «$name»',
+    );
     return ResolvedLink(
       providerId: id,
       displayName: name,
@@ -158,12 +163,18 @@ class YandexDiskProvider implements CloudProvider {
         .map(_parseItem)
         .toList(growable: false);
     // R-08: арифметика пагинации общая для всех движков (contract-слой).
-    return FolderPaginator.build(
+    final page = FolderPaginator.build(
       items: parsed,
       offset: offset,
       limit: limit,
       total: total,
     );
+    LogService.I.info(
+      LogCategory.provider,
+      'yandex: list ${page.items.length} items (offset $offset,'
+      ' hasMore=${page.hasMore}, total=${total is int ? total : '—'})',
+    );
+    return page;
   }
 
   CloudItem _parseItem(Map<String, dynamic> json) {
@@ -218,6 +229,7 @@ class YandexDiskProvider implements CloudProvider {
     if (href == null || href.isEmpty) {
       throw const ProviderChangedError('download-no-href');
     }
+    LogService.I.info(LogCategory.provider, 'yandex: download-url ok');
     return href;
   }
 

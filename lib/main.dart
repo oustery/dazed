@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/app.dart';
 import 'app/platform_channel.dart';
+import 'core/log/log_service.dart';
 import 'features/browser/data/folder_cache.dart';
 import 'features/library/application/intent_receiver.dart';
 import 'features/library/application/library_controller.dart';
@@ -20,6 +21,32 @@ Future<void> main() async {
 
   final prefs = await SharedPreferences.getInstance();
   final supportDir = await getApplicationSupportDirectory();
+
+  // Журнал (v0.1.13): кольцевой буфер + файл в каталоге поддержки.
+  // Инициализируется до всего остального — записи с самого старта.
+  await LogService.init(dir: supportDir);
+  final log = LogService.I;
+  log.info(LogCategory.app, 'app start');
+
+  // Необработанные ошибки Flutter и Dart — в журнал с трассировкой.
+  FlutterError.onError = (details) {
+    log.error(
+      LogCategory.app,
+      'flutter error: ${details.exceptionAsString()}',
+      details.stack?.toString(),
+    );
+    FlutterError.presentError(details);
+  };
+  WidgetsBinding.instance.platformDispatcher.onError = (e, stack) {
+    log.error(LogCategory.app, 'uncaught: $e', stack.toString());
+    return false;
+  };
+
+  // Версия приходит асинхронно от платформы — отдельной записью в журнал.
+  DazedPlatform.installedVersionName().then(
+    (v) => log.info(LogCategory.app, 'version: $v'),
+  );
+
   final container = ProviderContainer(
     overrides: [
       sharedPreferencesProvider.overrideWithValue(prefs),
@@ -38,6 +65,7 @@ Future<void> main() async {
   // на экране добавления.
   DazedPlatform.incomingLinks().listen((rawUrl) {
     if (rawUrl.trim().isNotEmpty) {
+      log.info(LogCategory.library, 'incoming link: ${rawUrl.trim()}');
       container.read(incomingLinkProvider.notifier).push(rawUrl.trim());
     }
   });

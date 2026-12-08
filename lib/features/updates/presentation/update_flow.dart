@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/log/log_service.dart';
 import '../../../design_system/tokens.dart';
 import '../../../app/platform_channel.dart';
 import '../../settings/application/settings_controller.dart';
@@ -44,16 +45,22 @@ Future<void> runUpdateCheck(
 
   switch (result) {
     case UpdateAvailable():
+      LogService.I.info(
+        LogCategory.update,
+        'update: доступна версия ${result.versionName}',
+      );
       if (context.mounted) {
         await _offerUpdate(context, ref, result);
       }
     case UpdateUpToDate():
+      LogService.I.info(LogCategory.update, 'update: версия актуальна');
       if (force && context.mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(s.updateUpToDate)));
       }
     case UpdateUnavailable():
+      LogService.I.warn(LogCategory.update, 'update: проверка не удалась');
       if (force && context.mounted) {
         ScaffoldMessenger.of(
           context,

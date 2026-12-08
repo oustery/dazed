@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/app.dart';
 import '../../../core/errors/app_error.dart';
+import '../../../core/log/log_service.dart';
 import '../../../core/network/cancellation.dart';
 import '../../../core/network/network_status.dart';
 import '../../../providers/contract/cloud_provider.dart';
@@ -435,6 +436,11 @@ class FolderController extends FamilyAsyncNotifier<FolderState, String> {
       state = AsyncData(loaded);
     } on AppError catch (e) {
       state = AsyncData(next.copyWith(loadingMore: false, error: e));
+      LogService.I.error(
+        LogCategory.provider,
+        'folder: загрузка страницы не удалась — ${e.code}',
+        e.detail,
+      );
     }
   }
 
