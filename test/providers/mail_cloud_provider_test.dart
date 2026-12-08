@@ -10,11 +10,15 @@ import 'package:dazed/providers/mail_cloud/mail_cloud_provider.dart';
 
 /// Mock-клиент с маршрутизацией по query-параметрам.
 class MailMock extends http.BaseClient {
-  MailMock({required this.folder, required this.dispatcher});
+  MailMock({required this.folder, required this.dispatcher, this.pageHtml});
 
   /// weblink -> (httpStatus, payload)
   final Map<String, (int, String)> folder;
   final List<String> dispatcher;
+
+  /// HTML публичной страницы (/public/…) — источник шарда для фоллбека
+  /// v0.1.12; null — страница недоступна (403, как раньше).
+  final String? pageHtml;
 
   int dispatcherCalls = 0;
 
@@ -33,6 +37,14 @@ class MailMock extends http.BaseClient {
         return http.Response('', 404).toStreamed();
       }
       return http.Response(entry.$2, entry.$1).toStreamed();
+    }
+    // Публичные страницы (/public/…) — источник шарда для фоллбека
+    // Публичные страницы — ТОЛЬКО корневой хост (probe-URL шардов тоже
+    // содержат /public/ в пути, но живут на cloclo-поддоменах)
+    if (uri.host == 'cloud.mail.ru' && uri.path.startsWith('/public/')) {
+      final html = pageHtml;
+      if (html == null) return http.Response('', 403).toStreamed();
+      return http.Response(html, 200).toStreamed();
     }
     // Пробные и прочие адреса (cloclo*.cloud.mail.ru)
     if (uri.host.endsWith('.cloud.mail.ru')) {
@@ -303,6 +315,54 @@ void main() {
     expect(url, 'https://cloclo51.cloud.mail.ru/public/AAAA/g/no/abc/def');
     // Проба была выполнена (dispatcher вызван один раз)
     expect(mock.dispatcherCalls, 1);
+  });
+
+  test(
+    'download: dispatcher сломан → фоллбек shard\'а из HTML страницы',
+    () async {
+      // v0.1.12 (из алгоритма плагина CloudMailRu): край API и страницы
+      // обслуживаются разными узлами — на сетях с анти-ботом dispatcher
+      // может отклоняться (400 без конверта) при живой странице. Третья
+      // попытка берёт weblink_get из разметки /public/<weblink>.
+      final mock = MailMock(
+        folder: {'abc/def': (200, fileRoot)},
+        // Невалидный ответ dispatcher → обе dispatcher-попытки падают.
+        dispatcher: ['{}'],
+        pageHtml:
+            '{"DISPATCHERS":{"weblink_get":{"count":"1","url":"https://cloclo-pg.cloud.mail.ru/public/PAGE/g/no"}}}',
+      );
+      final provider = MailCloudProvider(httpClient: client(mock));
+      final target = const UrlGuard().requireLink(
+        'https://cloud.mail.ru/public/abc/def',
+      );
+      final link = await provider.resolve(target);
+      final url = await provider.resolveDownloadUrl(link);
+      expect(url, 'https://cloclo-pg.cloud.mail.ru/public/PAGE/g/no/abc/def');
+    },
+  );
+
+  test('folder HTTP 451 (контент заблокирован) -> AccessDeniedError', () async {
+    // v0.1.12: 451 — Fahrenheit у Mail.ru (карта ошибок плагина
+    // CloudMailRu): отказ доступа правообладателем/регулятором, а не
+    // сеть. Прежний маппинг давал NetworkError('http-451').
+    final mock = MailMock(
+      folder: {'oxLS/4ZnDN8UJw': (451, '<html>451</html>')},
+      dispatcher: ['{}'],
+    );
+    final provider = MailCloudProvider(httpClient: client(mock));
+    final target = const UrlGuard().requireLink(
+      'https://cloud.mail.ru/public/oxLS/4ZnDN8UJw',
+    );
+    await expectLater(
+      provider.resolve(target),
+      throwsA(
+        isA<AccessDeniedError>().having(
+          (e) => e.detail,
+          'detail',
+          'content-blocked:folder',
+        ),
+      ),
+    );
   });
 
   test('download: недоступный shard -> свежий dispatcher', () async {

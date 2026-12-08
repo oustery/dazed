@@ -267,8 +267,27 @@ class MailCloudProvider implements CloudProvider {
     // 404 у конкретного shard'а означает «файла здесь нет», а не «ссылка
     // умерла» — пробуем свежий dispatcher. 403/пароль — настоящие отказы.
     Object? lastError;
-    for (var attempt = 0; attempt < 2; attempt++) {
-      final base = await _weblinkGetBase();
+    // v0.1.12: попытка 3 — шард из HTML публичной страницы (алгоритм
+    // плагина CloudMailRu: в разметке страницы есть блок DISPATCHERS с
+    // «weblink_get»: {«url»: …}). Край API и страницы обслуживаются
+    // разными узлами: на сетях с анти-ботом dispatcher может
+    // отклоняться при живой странице. Ошибка получения базы (в т. ч.
+    // dispatcher-http-400) не завершает поиск — включает следующую
+    // попытку, как и неудачный probe.
+    for (var attempt = 0; attempt < 3; attempt++) {
+      final Uri? base;
+      try {
+        base = attempt < 2
+            ? await _weblinkGetBase()
+            : await _pageWeblinkGetBase(weblink);
+      } on AppError catch (e) {
+        lastError = e;
+        continue;
+      }
+      if (base == null) {
+        lastError = const ProviderChangedError('page-shard-missing');
+        continue;
+      }
       final url = 'https://${base.host}${base.path}/${_encodeWeblink(weblink)}';
       try {
         await _probe(url);
@@ -283,6 +302,30 @@ class MailCloudProvider implements CloudProvider {
     throw ProviderChangedError(
       'download-url-unavailable:${lastError?.runtimeType}',
     );
+  }
+
+  /// Базовый URL shard'а weblink_get из HTML публичной страницы —
+  /// запасной источник (не контракт): null при недоступной странице или
+  /// разметке без shard'а.
+  static final RegExp _pageShardRe = RegExp(
+    r'"weblink_get"\s*:\s*\{[^}]*?"url"\s*:\s*"([^"]+)"',
+  );
+
+  Future<Uri?> _pageWeblinkGetBase(String weblink) async {
+    final GuardedResponse resp;
+    try {
+      resp = await http.get(
+        Uri.parse('$_apiBase/public/${_encodeWeblink(weblink)}'),
+        headers: _jsonHeaders(),
+        timeout: const Duration(seconds: 20),
+      );
+    } on AppError {
+      return null;
+    }
+    if (resp.status != 200) return null;
+    final match = _pageShardRe.firstMatch(resp.bodyText);
+    if (match == null) return null;
+    return Uri.tryParse(match.group(1)!);
   }
 
   Future<Uri> _weblinkGetBase() async {

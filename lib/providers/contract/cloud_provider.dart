@@ -184,6 +184,15 @@ AppError mapProviderError({
         ? PasswordRequiredError(detail)
         : AccessDeniedError(detail);
   }
+  if (status == 451) {
+    // v0.1.12: HTTP 451 — контент заблокирован правообладателем или
+    // регулятором (Mail.ru: Fahrenheit, карта ошибок плагина CloudMailRu).
+    // Это отказ доступа, а не сетевая проблема: прежний маппинг уходил в
+    // errorFromHttpStatus → NetworkError('http-451') «сеть недоступна».
+    return AccessDeniedError(
+      detail == null ? 'content-blocked' : 'content-blocked:$detail',
+    );
+  }
   if (status == 429) return RateLimitedError(detail);
   return errorFromHttpStatus(status, providerDetail: detail);
 }
