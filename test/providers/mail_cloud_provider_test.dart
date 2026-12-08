@@ -192,15 +192,53 @@ void main() {
     );
   });
 
-  test('HTTP 400 (бот-защита) -> providerChanged, а не invalidLink', () async {
-    // Ссылка распознаётся (detect прошёл до resolve); ответ 400 без
-    // JSON-конверта означает бот-защиту или смену API. Прежний маппинг
-    // превращал 400 в InvalidLinkError и врал «Не удалось распознать
-    // ссылку» (реплика пользователя v0.1.3: cloud.mail.ru/public/...).
+  test(
+    'HTTP 400 без конверта (бот-защита) -> network: mail-edge-400',
+    () async {
+      // v0.1.11: полевой отчёт v0.1.10 показал, что 400 бывает сетезависимым
+      // анти-ботом (край Mail.ru отклоняет запросы мобильной сети при
+      // работающем API из других сетей), а «провайдер изменил ответы» вводил
+      // в заблуждение при разборе отчёта. Честнее «сервис не отвечает».
+      // Прежний маппинг 400->InvalidLinkError врал «Не удалось распознать
+      // ссылку» (реплика пользователя v0.1.3) — потому в v0.1.9 400 стал
+      // providerChanged, а в v0.1.11 различаются конверт и его отсутствие.
+      final provider = MailCloudProvider(
+        httpClient: AppHttpClient(
+          client: MailMock(
+            folder: {'ckb9/L1P7LGCGo': (400, '<html>challenge</html>')},
+            dispatcher: [],
+          ),
+        ),
+      );
+      final target = const UrlGuard().detect(
+        'https://cloud.mail.ru/public/ckb9/L1P7LGCGo',
+      )!;
+      await expectLater(
+        provider.resolve(target),
+        throwsA(
+          isA<NetworkError>().having(
+            (e) => e.detail,
+            'detail',
+            'mail-edge-400',
+          ),
+        ),
+      );
+    },
+  );
+
+  test('HTTP 400 с конвертом invalid -> InvalidLinkError', () async {
+    // Mail.ru отвечает и «своими» ошибками с HTTP 400 + JSON-конвертом
+    // (проверено из песочницы: weblink= пустой/односегментный/с мусором
+    // в query -> {"status":400,...,"error":"invalid"}).
     final provider = MailCloudProvider(
       httpClient: AppHttpClient(
         client: MailMock(
-          folder: {'ckb9/L1P7LGCGo': (400, '<html>challenge</html>')},
+          folder: {
+            'ckb9/L1P7LGCGo': (
+              400,
+              '{"status":400,"body":{"weblink":{"value":"ckb9/L1P7LGCGo","error":"invalid"}}}',
+            ),
+          },
           dispatcher: [],
         ),
       ),
@@ -210,14 +248,28 @@ void main() {
     )!;
     await expectLater(
       provider.resolve(target),
-      throwsA(
-        isA<ProviderChangedError>().having(
-          (e) => e.code,
-          'code',
-          'providerChanged',
+      throwsA(isA<InvalidLinkError>()),
+    );
+  });
+
+  test('HTTP 400 с конвертом not_exists -> NotFoundError', () async {
+    final provider = MailCloudProvider(
+      httpClient: AppHttpClient(
+        client: MailMock(
+          folder: {
+            'ckb9/L1P7LGCGo': (
+              400,
+              '{"status":400,"body":{"weblink":{"error":"not_exists"}}}',
+            ),
+          },
+          dispatcher: [],
         ),
       ),
     );
+    final target = const UrlGuard().detect(
+      'https://cloud.mail.ru/public/ckb9/L1P7LGCGo',
+    )!;
+    await expectLater(provider.resolve(target), throwsA(isA<NotFoundError>()));
   });
 
   test('HTML вместо JSON -> ProviderChangedError', () async {

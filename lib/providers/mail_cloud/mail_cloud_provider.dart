@@ -59,7 +59,34 @@ class MailCloudProvider implements CloudProvider {
   Map<String, String> _jsonHeaders() => const {
     'Accept': 'application/json',
     'User-Agent': _browserUa,
+    // v0.1.11: анти-бот край Mail.ru отклоняет запросы без браузерного
+    // контекста (полевой отчёт v0.1.10: HTTP 400 folder API в мобильной
+    // сети при работающем API с других сетей). Referer/Accept-Language —
+    // безобидные заголовки, сближающие запрос с браузерным профилем.
+    'Accept-Language': 'ru,en;q=0.8',
+    'Referer': 'https://cloud.mail.ru/',
   };
+
+  /// Ошибка weblink из JSON-конверта Mail.ru ('invalid', 'not_exists', …)
+  /// или null, если конверта нет (HTML анти-бота, пустое тело).
+  ///
+  /// Проверено в поле и из песочницы: Mail.ru возвращает свои ошибки и
+  /// с HTTP 400 (не только с HTTP 200 + status), поэтому 400 нельзя
+  /// классифицировать без чтения тела.
+  static String? _weblinkEnvelopeError(String text) {
+    try {
+      final v = jsonDecode(text);
+      if (v is! Map<String, dynamic>) return null;
+      final body = v['body'];
+      if (body is! Map<String, dynamic>) return null;
+      final w = body['weblink'];
+      if (w is! Map<String, dynamic>) return null;
+      final e = w['error'];
+      return e is String ? e : null;
+    } on FormatException {
+      return null;
+    }
+  }
 
   String _encodeWeblink(String weblink) =>
       weblink.split('/').map(Uri.encodeComponent).join('/');
@@ -136,12 +163,25 @@ class MailCloudProvider implements CloudProvider {
     );
     final text = resp.bodyText;
     if (resp.status != 200) {
-      // 400 без JSON-конверта — бот-защита или изменение API: ссылка уже
-      // распознана на предыдущем шаге (detect), и «не удалось распознать»
-      // было бы ложью. Только явные признаки в JSON-конверте (ниже)
-      // означают проблему самой ссылки.
+      // v0.1.11: разбор 400 по конверту. Mail.ru отвечает и «своими»
+      // ошибками с HTTP 400 + JSON-конвертом (invalid — формат weblink не
+      // принят), и анти-ботом без конверта — сетезависимо (полевой отчёт
+      // v0.1.10: HTTP 400 в мобильной сети при работающем API из других
+      // сетей; песочница: GET / и folder — 200). Прежний код объявлял
+      // ЛЮБОЙ 400 «провайдер изменил ответы» — это путало полевой разбор.
       if (resp.status == 400) {
-        throw const ProviderChangedError('folder-http-400');
+        final envelopeError = _weblinkEnvelopeError(text);
+        if (envelopeError == 'invalid') {
+          throw const InvalidLinkError('mail-weblink-invalid');
+        }
+        if (envelopeError == 'not_exists') {
+          throw const NotFoundError('folder');
+        }
+        // Конверта нет: край Mail.ru отклоняет запросы этого клиента
+        // (анти-бот) — временное сетезависимое состояние, а не изменение
+        // API. «Сеть недоступна или сервис не отвечает» честнее «провайдер
+        // изменил ответы»; detail сохраняет причину для диагностики.
+        throw const NetworkError('mail-edge-400');
       }
       throw mapProviderError(
         status: resp.status,
