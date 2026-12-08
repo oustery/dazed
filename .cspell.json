@@ -71,7 +71,11 @@
     "khtml",
     "armeabi",
     "apksigner",
-    "aapt"
+    "aapt",
+    "configureondemand",
+    "libapp",
+    "jvmargs",
+    "metaspace"
   ],
   "ignorePaths": [
     "build/**",
