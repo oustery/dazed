@@ -1,8 +1,7 @@
-import 'dart:convert';
-
 import '../../core/errors/app_error.dart';
 import '../../core/network/app_http.dart';
 import '../../core/network/cancellation.dart';
+import '../../core/util/isolate_json.dart';
 import '../../core/security/url_guard.dart';
 import '../contract/cloud_provider.dart';
 import '../contract/folder_pagination.dart';
@@ -72,7 +71,7 @@ class YandexDiskProvider implements CloudProvider {
 
     Map<String, dynamic> json;
     try {
-      json = jsonDecode(body) as Map<String, dynamic>;
+      json = await decodeJsonMap(body);
     } on FormatException {
       throw const ProviderChangedError('resolve-not-json');
     }
@@ -137,7 +136,7 @@ class YandexDiskProvider implements CloudProvider {
 
     Map<String, dynamic> json;
     try {
-      json = jsonDecode(body) as Map<String, dynamic>;
+      json = await decodeJsonMap(body);
     } on FormatException {
       throw const ProviderChangedError('list-not-json');
     }
@@ -211,7 +210,7 @@ class YandexDiskProvider implements CloudProvider {
     }
     Map<String, dynamic> json;
     try {
-      json = jsonDecode(body) as Map<String, dynamic>;
+      json = await decodeJsonMap(body);
     } on FormatException {
       throw const ProviderChangedError('download-not-json');
     }

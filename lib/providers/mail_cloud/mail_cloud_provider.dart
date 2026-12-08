@@ -4,6 +4,7 @@ import 'dart:convert';
 import '../../core/errors/app_error.dart';
 import '../../core/network/app_http.dart';
 import '../../core/network/cancellation.dart';
+import '../../core/util/isolate_json.dart';
 import '../../core/security/url_guard.dart';
 import '../contract/cloud_provider.dart';
 import '../contract/folder_pagination.dart';
@@ -151,7 +152,8 @@ class MailCloudProvider implements CloudProvider {
     }
     Map<String, dynamic> payload;
     try {
-      payload = jsonDecode(text) as Map<String, dynamic>;
+      // v0.1.10: большие листинги — в изоляте (см. decodeJsonMap).
+      payload = await decodeJsonMap(text);
     } on FormatException {
       throw const ProviderChangedError('folder-not-json');
     }

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/gen_strings.dart';
+
 import 'package:dazed/l10n/strings.dart';
 import 'package:dazed/l10n/strings_data.dart';
 
