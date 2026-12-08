@@ -160,4 +160,9 @@ jobs:
           api-level: ${{ matrix.api-level }}
           arch: x86_64
           target: google_apis
+          # 2026-12-08: у раннеров не оказалось /dev/kvm — эмулятор стартует
+          # с -accel off и за дефолтные 600 с не грузится (три подряд
+          # инфраструктурных падения). 1200 с даёт запас медленному старту;
+          # при восстановлении KVM можно вернуть дефолт.
+          emulator-boot-timeout: 1200
           script: flutter test integration_test --timeout 300s
