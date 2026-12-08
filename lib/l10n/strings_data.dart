@@ -87,9 +87,6 @@ const Map<String, String> kStringsRu = {
   'errStorageTitle': 'Проблема с хранилищем',
   'errStorageBody':
       'Недостаточно места или хранилище недоступно. Проверьте свободное место в настройках.',
-  'errNoNetworkTitle': 'Нет сети',
-  'errNoNetworkBody':
-      'Для работы с облачными ссылками нужно интернет-соединение.',
 
   'folderSearchHint': 'Поиск в загруженной папке',
   'folderSearchScope':
@@ -185,6 +182,10 @@ const Map<String, String> kStringsRu = {
       'без фабрики подключений: OK ({status}) — причина была в приложении, оно уже переключилось на прямой клиент',
   'diagPlainFail':
       'без фабрики подключений: та же ошибка — хост блокирует сеть, а не приложение',
+  'diagCopyReport': 'Скопировать отчёт',
+  'diagCopied': 'Отчёт скопирован — вставьте его в чат с разработчиком',
+  'diagTlsHint':
+      'TLS-рукопожатие отклонено при рабочей сети. Это признак HTTPS-фильтрации: антивирус, «частный DNS» с фильтром, корпоративный профиль или DPI перехватывают соединения. Браузер может работать, потому что доверяет сертификату фильтра, а приложение — нет. Отключите фильтрацию для Dazed или попробуйте другую сеть (мобильную вместо Wi-Fi).',
   'sectionAbout': 'О приложении',
   'versionLabel': 'Версия',
   'checkUpdates': 'Проверить обновления',
@@ -332,8 +333,10 @@ const Map<String, String> kStringsEn = {
   'errStorageTitle': 'Storage problem',
   'errStorageBody':
       'Not enough space or storage unavailable. Check free space in settings.',
-  'errNoNetworkTitle': 'No network',
-  'errNoNetworkBody': 'An internet connection is required for cloud links.',
+  'diagCopyReport': 'Copy report',
+  'diagCopied': 'Report copied — paste it into the support chat',
+  'diagTlsHint':
+      'TLS handshake rejected on a working network. This is a sign of HTTPS filtering: antivirus, filtering «Private DNS», a corporate profile or DPI intercepting connections. A browser may work because it trusts the filter certificate; the app does not. Disable filtering for Dazed or try another network (mobile instead of Wi-Fi).',
 
   'folderSearchHint': 'Search in the loaded folder',
   'folderSearchScope':

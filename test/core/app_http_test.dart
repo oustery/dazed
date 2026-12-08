@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -179,6 +180,22 @@ void main() {
       expect(errorFromHttpStatus(400), isA<InvalidLinkError>());
     });
   });
+  // v0.1.9: версия в User-Agent не должна отставать от релиза —
+  // литерал в app_http.dart сверяется с pubspec.yaml.
+  group('AppHttpClient: User-Agent синхронизирован с версией', () {
+    test('UA содержит версию из pubspec.yaml', () {
+      final pubspec = File('pubspec.yaml').readAsStringSync();
+      final match = RegExp(
+        r'^version:\s*(\d+\.\d+\.\d+)',
+        multiLine: true,
+      ).firstMatch(pubspec);
+      expect(match, isNotNull, reason: 'pubspec.yaml должен содержать version');
+      final client = AppHttpClient();
+      addTearDown(client.close);
+      expect(client.userAgent, contains('Dazed/${match!.group(1)}'));
+    });
+  });
+
   group('AppHttpClient: фоллбек без фабрики подключений', () {
     test(
       'транспортный сбой -> одна попытка простым клиентом -> успех',

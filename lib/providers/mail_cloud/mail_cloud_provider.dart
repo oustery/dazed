@@ -66,8 +66,16 @@ class MailCloudProvider implements CloudProvider {
   @override
   Future<ResolvedLink> resolve(LinkTarget target) async {
     final body = await _fetchFolderBody(target.publicId, limit: 1);
-    final type = body['type'] as String?;
-    final name = (body['name'] as String?) ?? target.publicId;
+    // v0.1.9: разбор без исключений приведения типа — любой неожиданный
+    // тип поля означает «формат изменился» (ProviderChangedError), а не
+    // сетевой сбой: раньше TypeError отсюда превращался в «Проблема
+    // с сетью» при рабочей сети (catch (e) в LibraryController.add).
+    final rawType = body['type'];
+    final type = rawType is String ? rawType : null;
+    final rawName = body['name'];
+    final name = rawName is String && rawName.isNotEmpty
+        ? rawName
+        : target.publicId;
     if (type != 'file' && type != 'folder') {
       throw const ProviderChangedError('resolve-unknown-type');
     }
@@ -147,12 +155,17 @@ class MailCloudProvider implements CloudProvider {
     } on FormatException {
       throw const ProviderChangedError('folder-not-json');
     }
-    if (payload['status'] != null && payload['status'] != 200) {
-      // Ошибки приходят и с HTTP 200 внутри status/body.
+    final statusField = payload['status'];
+    if (statusField is int && statusField != 200) {
+      // Ошибки приходят и с HTTP 200 внутри status/body. Нечисловой
+      // status (например строка) — не ошибка конверта: разбор продолжит
+      // проверка body и типовых полей.
       final bodyObj = payload['body'];
       final err = bodyObj is Map<String, dynamic>
           ? (bodyObj['weblink'] is Map<String, dynamic>
-                ? (bodyObj['weblink']['error'] as String?)
+                ? (bodyObj['weblink']['error'] is String
+                      ? bodyObj['weblink']['error'] as String
+                      : null)
                 : null)
           : null;
       switch (err) {
@@ -165,7 +178,7 @@ class MailCloudProvider implements CloudProvider {
         case 'forbidden':
           throw AccessDeniedError(err);
         default:
-          throw ProviderChangedError('folder-status-${payload['status']}');
+          throw ProviderChangedError('folder-status-$statusField');
       }
     }
     final body = payload['body'];
@@ -176,12 +189,17 @@ class MailCloudProvider implements CloudProvider {
   }
 
   CloudItem _parseItem(Map<String, dynamic> json) {
-    final type = json['type'] as String? ?? 'file';
+    // Безопасные приведения: неожиданный тип поля — данные-заглушки,
+    // а не краш с TypeError (который раньше маскировался под сеть).
+    final rawType = json['type'];
+    final type = rawType is String ? rawType : null;
     final mtime = json['mtime'];
+    final rawName = json['name'];
+    final rawWeblink = json['weblink'];
     return CloudItem(
-      name: json['name'] as String? ?? '—',
+      name: rawName is String && rawName.isNotEmpty ? rawName : '—',
       isFolder: type == 'folder',
-      identity: json['weblink'] as String? ?? '',
+      identity: rawWeblink is String ? rawWeblink : '',
       size: json['size'] is int ? json['size'] as int : null,
       modified: mtime is int
           ? DateTime.fromMillisecondsSinceEpoch(mtime * 1000, isUtc: true)
@@ -254,9 +272,10 @@ class MailCloudProvider implements CloudProvider {
       throw const ProviderChangedError('dispatcher-no-weblink-get');
     }
     final first = servers.first;
-    final rawUrl = first is Map<String, dynamic>
-        ? first['url'] as String?
+    final rawUrlField = first is Map<String, dynamic>
+        ? first['url']
         : null;
+    final rawUrl = rawUrlField is String ? rawUrlField : null;
     if (rawUrl == null || rawUrl.isEmpty) {
       throw const ProviderChangedError('dispatcher-empty-url');
     }

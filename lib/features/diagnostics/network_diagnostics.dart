@@ -5,8 +5,10 @@ import 'dart:io';
 // отдельная задача миграции (см. README); подавление точечное.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/platform_channel.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/network/connect_factory.dart';
 import '../../core/network/doh_resolver.dart';
@@ -32,6 +34,7 @@ class HostCheckResult {
     required this.ms,
     this.ips = '',
     this.plainDetail,
+    this.tlsFailed = false,
   });
 
   final String label;
@@ -47,6 +50,12 @@ class HostCheckResult {
   /// Итог повторного запроса без фабрики подключений (только при отказе
   /// на этапе HTTPS).
   final String? plainDetail;
+
+  /// v0.1.9: TLS-рукопожатие не выполнено (HandshakeException). Признак
+  /// HTTPS-фильтрации сети (антивирус/корпоративный MITM/DPI) — обе
+  /// транспортировки приложения разделяют один TLS-стек dart:io, поэтому
+  /// такой отказ устойчив и нуждается в понятном совете пользователю.
+  final bool tlsFailed;
 }
 
 /// Проверка одного хоста: DNS → TCP:443 → HTTPS GET (только корень).
@@ -60,13 +69,18 @@ Future<HostCheckResult> checkHost(
   final stopwatch = Stopwatch()..start();
   var ips = '';
 
-  HostCheckResult fail(String detail, {String? plainDetail}) => HostCheckResult(
+  HostCheckResult fail(
+    String detail, {
+    String? plainDetail,
+    bool tlsFailed = false,
+  }) => HostCheckResult(
     label: label,
     ok: false,
     detail: detail,
     ms: stopwatch.elapsedMilliseconds,
     ips: ips,
     plainDetail: plainDetail,
+    tlsFailed: tlsFailed,
   );
 
   String describe(Object e) => e.toString().split(', uri').first;
@@ -122,6 +136,7 @@ Future<HostCheckResult> checkHost(
 
   // 3. HTTPS GET корня с фабрикой подключений (как в приложении).
   String httpsError;
+  var tlsFailed = false;
   try {
     final response = await _httpsGet(host, timeout, useFactory: true);
     return HostCheckResult(
@@ -132,6 +147,11 @@ Future<HostCheckResult> checkHost(
       ms: stopwatch.elapsedMilliseconds,
       ips: ips,
     );
+  } on HandshakeException catch (e) {
+    // v0.1.9: рукопожатие — отдельная категория: оба клиента приложения
+    // разделяют TLS-стек dart:io, фоллбек транспорта тут не поможет.
+    httpsError = describe(e);
+    tlsFailed = true;
   } on Exception catch (e) {
     httpsError = describe(e);
   } catch (e) {
@@ -147,6 +167,7 @@ Future<HostCheckResult> checkHost(
   return fail(
     '${s?.diagHttpsFail ?? 'HTTPS'}: $httpsError · IP $ips',
     plainDetail: plain,
+    tlsFailed: tlsFailed,
   );
 }
 
@@ -238,6 +259,39 @@ class _NetworkDiagnosticsDialogState
     setState(() => _results[index] = result);
   }
 
+  /// v0.1.9: отчёт в буфер обмена — пользователь вставляет его в чат
+  /// поддержки, и сессия диагностики не теряется между версиями.
+  /// Содержимое обезличено: только результаты этапов и последняя ошибка
+  /// приложения (без ссылок и доменов, как требует раздел 8 плана).
+  Future<void> _copyReport() async {
+    final s = ref.read(stringsProvider);
+    final version = await DazedPlatform.installedVersionName();
+    final buffer = StringBuffer()
+      ..writeln(
+        'Dazed ${version.isEmpty ? '?' : version} · '
+        '${Platform.operatingSystem} ${Platform.operatingSystemVersion}',
+      );
+    for (final result in _results) {
+      if (result == null) continue;
+      buffer.writeln(
+        '[${result.ok ? 'OK' : 'FAIL'}] ${result.label}: ${result.detail}'
+        ' · ${result.ms} мс'
+        '${result.plainDetail == null ? '' : ' | ${result.plainDetail}'}',
+      );
+    }
+    final lastError = widget.lastError;
+    if (lastError != null && lastError.isNotEmpty) {
+      buffer.writeln('${s.diagLastError}: $lastError');
+    }
+    await Clipboard.setData(
+      ClipboardData(text: buffer.toString().trimRight()),
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(s.diagCopied)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(stringsProvider);
@@ -280,10 +334,26 @@ class _NetworkDiagnosticsDialogState
                 ),
               ),
             ],
+            // v0.1.9: TLS-рукопожатие не выполнено — сеть фильтрует HTTPS.
+            // Оба транспорта приложения разделяют один TLS-стек, поэтому
+            // переподключение не помогает; нужен понятный совет.
+            if (_results.any((r) => r?.tlsFailed ?? false)) ...[
+              const SizedBox(height: Ds.s12),
+              Text(
+                s.diagTlsHint,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
+              ),
+            ],
           ],
         ),
       ),
       actions: [
+        TextButton(
+          onPressed: _running ? null : _copyReport,
+          child: Text(s.diagCopyReport),
+        ),
         TextButton(
           onPressed: _running ? null : () => _run(),
           child: Text(s.retry),

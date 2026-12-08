@@ -183,13 +183,14 @@ class _AddLinkScreenState extends ConsumerState<AddLinkScreen> {
         }
       case AddInvalid():
         _showError(context, s.errInvalidLinkTitle, s.errInvalidLinkBody);
-      case AddError(:final code):
+      case AddError(:final code, :final detail):
         final (title, body) = _errorMessage(code, s);
         _showError(
           context,
           title,
           body,
           errorCode: code,
+          detail: detail,
           url: _url.text.trim(),
         );
     }
@@ -220,6 +221,7 @@ class _AddLinkScreenState extends ConsumerState<AddLinkScreen> {
     String title,
     String body, {
     String? errorCode,
+    String? detail,
     String url = '',
   }) {
     final s = ref.read(stringsProvider);
@@ -242,14 +244,30 @@ class _AddLinkScreenState extends ConsumerState<AddLinkScreen> {
                 },
                 child: Text(s.openProviderPage),
               ),
-            if (errorCode == 'network' || errorCode == 'providerChanged')
-              TextButton(
-                onPressed: () {
-                  Navigator.of(context).pop();
-                  showNetworkDiagnostics(context, ref, lastError: errorCode);
-                },
-                child: Text(s.diagAction),
-              ),
+            // v0.1.9: повтор из диалога — не нужно закрывать и нажимать
+            // кнопку добавления заново.
+            TextButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                _submit();
+              },
+              child: Text(s.retry),
+            ),
+            // Диагностика полезна при любом отказе, не только сетевом:
+            // для parsing-ошибок видна обезличенная деталь исключения.
+            TextButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                showNetworkDiagnostics(
+                  context,
+                  ref,
+                  lastError: detail == null || detail.isEmpty
+                      ? errorCode
+                      : '$errorCode: $detail',
+                );
+              },
+              child: Text(s.diagAction),
+            ),
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
               child: Text(s.close),

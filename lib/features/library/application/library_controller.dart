@@ -1,8 +1,12 @@
+import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors/app_error.dart';
+import '../../../core/network/app_http.dart' show describeTransportError;
 import '../../../providers/registry.dart';
 import '../domain/link_source.dart';
 import '../data/library_store.dart';
@@ -99,9 +103,30 @@ class LibraryController extends AsyncNotifier<LibraryState> {
       state = AsyncData(LibraryState(sources: updated, storeReady: true));
       return AddOk(source);
     } on AppError catch (e) {
-      return AddError(e.code);
+      return AddError(e.code, e.detail);
+    } on TimeoutException {
+      return const AddError('network', 'timeout');
+    } on SocketException catch (e) {
+      // Классический транспортный сбой — честная сетевая категория.
+      return AddError('network', describeTransportError(e));
+    } on TypeError catch (e) {
+      // Приведение типа не прошло: ответ провайдера не соответствует
+      // ожидаемой схеме. Это НЕ «нет сети» — маскировать нельзя (v0.1.9:
+      // пользователь видел «Проблема с сетью» при рабочей сети).
+      return AddError('providerChanged', 'parsing:${e.runtimeType}');
+    } on FormatException catch (e) {
+      // Обрезанный/нестандартный ответ — та же категория.
+      return AddError('providerChanged', 'parsing:${e.runtimeType}');
+    } on PlatformException catch (e) {
+      // Платформенный сбой в add() возможен только при записи хранилища.
+      return AddError('storage', e.code);
     } catch (e) {
-      return const AddError('network');
+      // Всё прочее — не сетевая ошибка. Категория providerChanged с
+      // обезличенным типом исключения видна в диагностике.
+      return AddError(
+        'providerChanged',
+        'parsing:${e.runtimeType}',
+      );
     }
   }
 
@@ -213,8 +238,12 @@ class AddDuplicate extends AddResult {
 }
 
 class AddError extends AddResult {
-  const AddError(this.code);
+  const AddError(this.code, [this.detail]);
   final String code;
+
+  /// Обезличенная деталь (v0.1.9): видна в «Проверить соединение»,
+  /// чтобы отказ можно было разобрать по этапам. Без ссылок и доменов.
+  final String? detail;
 }
 
 /// R-24: итог импорта библиотеки.

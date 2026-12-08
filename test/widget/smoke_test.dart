@@ -131,6 +131,10 @@ void main() {
       expect(s.diagDnsFail, isNotEmpty);
       expect(s.diagPlainOk, isNotEmpty);
       expect(s.diagPlainFail, isNotEmpty);
+      // v0.1.9: отчёт в буфер обмена и совет при TLS-фильтрации.
+      expect(s.diagCopyReport, isNotEmpty);
+      expect(s.diagCopied, isNotEmpty);
+      expect(s.diagTlsHint, isNotEmpty);
       expect(s.notifDownloadDoneTitle, isNotEmpty);
     }
   });

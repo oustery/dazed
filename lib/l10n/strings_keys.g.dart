@@ -69,8 +69,6 @@ mixin StringsKeysMixin {
   String get errGenericBody => get('errGenericBody');
   String get errStorageTitle => get('errStorageTitle');
   String get errStorageBody => get('errStorageBody');
-  String get errNoNetworkTitle => get('errNoNetworkTitle');
-  String get errNoNetworkBody => get('errNoNetworkBody');
   String get folderSearchHint => get('folderSearchHint');
   String get folderSearchScope => get('folderSearchScope');
   String get folderEmpty => get('folderEmpty');
@@ -154,6 +152,9 @@ mixin StringsKeysMixin {
   String get diagHttpsFail => get('diagHttpsFail');
   String get diagPlainOk => get('diagPlainOk');
   String get diagPlainFail => get('diagPlainFail');
+  String get diagCopyReport => get('diagCopyReport');
+  String get diagCopied => get('diagCopied');
+  String get diagTlsHint => get('diagTlsHint');
   String get sectionAbout => get('sectionAbout');
   String get versionLabel => get('versionLabel');
   String get checkUpdates => get('checkUpdates');
