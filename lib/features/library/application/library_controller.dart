@@ -123,10 +123,7 @@ class LibraryController extends AsyncNotifier<LibraryState> {
     } catch (e) {
       // Всё прочее — не сетевая ошибка. Категория providerChanged с
       // обезличенным типом исключения видна в диагностике.
-      return AddError(
-        'providerChanged',
-        'parsing:${e.runtimeType}',
-      );
+      return AddError('providerChanged', 'parsing:${e.runtimeType}');
     }
   }
 

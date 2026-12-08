@@ -283,9 +283,7 @@ class _NetworkDiagnosticsDialogState
     if (lastError != null && lastError.isNotEmpty) {
       buffer.writeln('${s.diagLastError}: $lastError');
     }
-    await Clipboard.setData(
-      ClipboardData(text: buffer.toString().trimRight()),
-    );
+    await Clipboard.setData(ClipboardData(text: buffer.toString().trimRight()));
     if (!mounted) return;
     ScaffoldMessenger.of(
       context,

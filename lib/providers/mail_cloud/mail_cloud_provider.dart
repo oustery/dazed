@@ -272,9 +272,7 @@ class MailCloudProvider implements CloudProvider {
       throw const ProviderChangedError('dispatcher-no-weblink-get');
     }
     final first = servers.first;
-    final rawUrlField = first is Map<String, dynamic>
-        ? first['url']
-        : null;
+    final rawUrlField = first is Map<String, dynamic> ? first['url'] : null;
     final rawUrl = rawUrlField is String ? rawUrlField : null;
     if (rawUrl == null || rawUrl.isEmpty) {
       throw const ProviderChangedError('dispatcher-empty-url');
