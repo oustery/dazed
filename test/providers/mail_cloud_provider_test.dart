@@ -10,15 +10,35 @@ import 'package:dazed/providers/mail_cloud/mail_cloud_provider.dart';
 
 /// Mock-клиент с маршрутизацией по query-параметрам.
 class MailMock extends http.BaseClient {
-  MailMock({required this.folder, required this.dispatcher, this.pageHtml});
+  MailMock({
+    required this.folder,
+    required this.dispatcher,
+    this.pageHtml,
+    this.folderSequence,
+    this.pageSetCookie,
+  });
 
   /// weblink -> (httpStatus, payload)
   final Map<String, (int, String)> folder;
+
+  /// v0.1.14: последовательность ответов folder API по вызовам —
+  /// сценарий «400 без конверта, повтор → 200». Приоритет над [folder].
+  final Map<String, List<(int, String)>>? folderSequence;
+
   final List<String> dispatcher;
 
   /// HTML публичной страницы (/public/…) — источник шарда для фоллбека
   /// v0.1.12; null — страница недоступна (403, как раньше).
   final String? pageHtml;
+
+  /// v0.1.14: Set-Cookie публичной страницы (попытка «как браузер»).
+  final String? pageSetCookie;
+
+  /// Число вызовов folder API по weblink.
+  final Map<String, int> folderCalls = {};
+
+  /// Заголовок Cookie каждого вызова folder API (null — не отправлялся).
+  final List<String?> folderCookie = [];
 
   int dispatcherCalls = 0;
 
@@ -32,7 +52,13 @@ class MailMock extends http.BaseClient {
     }
     if (uri.path.endsWith('/api/v2/folder')) {
       final weblink = uri.queryParameters['weblink'] ?? '';
-      final entry = folder[weblink];
+      folderCalls[weblink] = (folderCalls[weblink] ?? 0) + 1;
+      folderCookie.add(request.headers['cookie']);
+      final seq = folderSequence?[weblink];
+      final n = (folderCalls[weblink] ?? 1) - 1;
+      final entry = seq != null
+          ? seq[n.clamp(0, seq.length - 1)]
+          : folder[weblink];
       if (entry == null) {
         return http.Response('', 404).toStreamed();
       }
@@ -44,7 +70,11 @@ class MailMock extends http.BaseClient {
     if (uri.host == 'cloud.mail.ru' && uri.path.startsWith('/public/')) {
       final html = pageHtml;
       if (html == null) return http.Response('', 403).toStreamed();
-      return http.Response(html, 200).toStreamed();
+      return http.StreamedResponse(
+        Stream.value(utf8.encode(html)),
+        200,
+        headers: {'content-type': 'text/html', 'set-cookie': ?pageSetCookie},
+      );
     }
     // Пробные и прочие адреса (cloclo*.cloud.mail.ru)
     if (uri.host.endsWith('.cloud.mail.ru')) {
@@ -283,6 +313,60 @@ void main() {
     )!;
     await expectLater(provider.resolve(target), throwsA(isA<NotFoundError>()));
   });
+
+  test('v0.1.14: 400 без конверта → повтор «как браузер» → успех', () async {
+    // Полевой лог v0.1.13: анти-бот край дважды отдал 400 без конверта,
+    // добавление сорвалось. Теперь: попытка 2 — GET публичной страницы
+    // тем же клиентом, куки и Referer страницы уходят с API-запросом.
+    final mock = MailMock(
+      folder: {},
+      dispatcher: [],
+      pageHtml: '<html>page</html>',
+      pageSetCookie: 'mr_ref=abc123; Path=/; Secure',
+      folderSequence: {
+        'oxLS/4ZnDN8UJw': [(400, 'anti-bot page'), (200, folderOk)],
+      },
+    );
+    final provider = MailCloudProvider(httpClient: client(mock));
+    final target = const UrlGuard().requireLink(
+      'https://cloud.mail.ru/public/oxLS/4ZnDN8UJw',
+    );
+    final link = await provider.resolve(target);
+    expect(link.displayName, 'noema-sources');
+    // Ровно две попытки folder API; куки только на второй.
+    expect(mock.folderCalls['oxLS/4ZnDN8UJw'], 2);
+    expect(mock.folderCookie[0], isNull);
+    expect(mock.folderCookie[1], 'mr_ref=abc123');
+  });
+
+  test(
+    'v0.1.14: 400 без конверта дважды → NetworkError mail-edge-400',
+    () async {
+      final mock = MailMock(
+        folder: {},
+        dispatcher: [],
+        pageHtml: '<html>page</html>',
+        folderSequence: {
+          'oxLS/4ZnDN8UJw': [(400, 'anti-bot page'), (400, 'anti-bot page')],
+        },
+      );
+      final provider = MailCloudProvider(httpClient: client(mock));
+      final target = const UrlGuard().detect(
+        'https://cloud.mail.ru/public/oxLS/4ZnDN8UJw',
+      )!;
+      await expectLater(
+        provider.resolve(target),
+        throwsA(
+          isA<NetworkError>().having(
+            (e) => e.detail,
+            'detail',
+            'mail-edge-400',
+          ),
+        ),
+      );
+      expect(mock.folderCalls['oxLS/4ZnDN8UJw'], 2);
+    },
+  );
 
   test('HTML вместо JSON -> ProviderChangedError', () async {
     final mock = MailMock(

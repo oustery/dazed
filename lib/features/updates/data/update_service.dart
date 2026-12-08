@@ -151,11 +151,18 @@ class UpdateService {
       final abi = await DazedPlatform.deviceAbi();
       final apk = manifest.selectApk(
         abi,
-        installed,
         expectedPackageId: kExpectedPackageId,
       );
       if (apk == null) {
         throw const UnsupportedError('abi-not-in-manifest');
+      }
+      // v0.1.14: установленная версия == версии релиза — норма («версия
+      // актуальна»), а не сбой проверки. Прежде это был UnsupportedError
+      // ('not-newer-than-installed'), который check() клал в
+      // UpdateUnavailable('network') — полевой лог v0.1.13 показывал
+      // «проверка не удалась» на каждом актуальном устройстве.
+      if (apk.versionCode <= installed) {
+        return const UpdateUpToDate();
       }
       // Находим URL APK по имени файла среди assets.
       String? apkUrl;

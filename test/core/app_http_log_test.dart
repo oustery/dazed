@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dazed/core/errors/app_error.dart';
@@ -75,4 +76,65 @@ void main() {
     );
     client.close();
   });
+
+  test('v0.1.14: каждый hop редиректа — в журнале', () async {
+    final client = AppHttpClient(
+      client: MockRedirectClient(
+        redirects: {
+          'https://github.com/oustery/dazed/releases/download/v0.1.14/x.json':
+              'https://objects.githubusercontent.com/s3/x.json',
+        },
+        finalBodies: {'https://objects.githubusercontent.com/s3/x.json': '{}'},
+      ),
+      hostValidator: (_) => true,
+    );
+    final resp = await client.get(
+      Uri.parse(
+        'https://github.com/oustery/dazed/releases/download/v0.1.14/x.json',
+      ),
+    );
+    expect(resp.status, 200);
+
+    // Hop-запись: статус редиректа и хоп-цель видимы (прежде невидимы).
+    final messages = LogService.I.entries.map((e) => e.message).toList();
+    expect(
+      messages.any((m) => m.contains('↪ 301 → objects.githubusercontent.com')),
+      isTrue,
+      reason: messages.join(' | '),
+    );
+    client.close();
+  });
+}
+
+/// Копия мока редиректов из app_http_test (одна на файл тестов).
+class MockRedirectClient extends http.BaseClient {
+  MockRedirectClient({required this.redirects, required this.finalBodies});
+
+  final Map<String, String> redirects;
+  final Map<String, String> finalBodies;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final url = request.url.toString();
+    final location = redirects[url];
+    if (location != null) {
+      return http.StreamedResponse(
+        Stream.value(utf8.encode('')),
+        301,
+        headers: {'location': location},
+      );
+    }
+    final body = finalBodies[url];
+    if (body == null) {
+      return http.StreamedResponse(Stream.value(utf8.encode('')), 404);
+    }
+    return http.StreamedResponse(
+      Stream.value(utf8.encode(body)),
+      200,
+      headers: {'content-type': 'application/json'},
+    );
+  }
+
+  @override
+  void close() {}
 }

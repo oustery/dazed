@@ -79,7 +79,6 @@ void main() {
     test('выбирает arm64 на arm64-устройстве', () {
       final apk = manifestFixture().selectApk(
         'arm64-v8a',
-        1,
         expectedPackageId: 'io.github.oustery.dazed',
       );
       expect(apk!.fileName, 'Dazed-0.2.0-arm64-v8a.apk');
@@ -91,11 +90,7 @@ void main() {
       // поэтому релиз обязан публиковать x86_64-ветку).
       expect(
         manifestFixture()
-            .selectApk(
-              'x86_64',
-              1,
-              expectedPackageId: 'io.github.oustery.dazed',
-            )!
+            .selectApk('x86_64', expectedPackageId: 'io.github.oustery.dazed')!
             .fileName,
         'Dazed-0.2.0-arm64-v8a.apk',
       );
@@ -129,29 +124,33 @@ void main() {
       final m = UpdateManifest.parse(withX8664);
       final apk = m.selectApk(
         'x86_64',
-        1,
         expectedPackageId: 'io.github.oustery.dazed',
       );
       expect(apk!.fileName, 'Dazed-0.2.0-x86_64.apk');
       expect(apk.versionCode, 4002);
     });
 
-    test('старая установленная версия -> UnsupportedError', () {
-      expect(
-        () => manifestFixture().selectApk(
-          'arm64-v8a',
-          5002,
-          expectedPackageId: 'io.github.oustery.dazed',
-        ),
-        throwsA(isA<UnsupportedError>()),
+    test('v0.1.14: версия не новее установленной — apk возвращается', () {
+      // «Установлена актуальная версия» — норма, а не ошибка: решение
+      // (UpdateUpToDate vs UpdateAvailable) принимает UpdateService по
+      // сравнению versionCode, selectApk выбирает только пригодный apk.
+      // Прежде selectApk бросал UnsupportedError — check() переводил его
+      // в UpdateUnavailable('network'), и лог v0.1.13 показывал
+      // «проверка не удалась» на каждом актуальном устройстве.
+      final apk = manifestFixture().selectApk(
+        'arm64-v8a',
+        expectedPackageId: 'io.github.oustery.dazed',
       );
+      expect(apk, isNotNull);
+      // Явно демонстрируем сценарий «не новее»: apk.versionCode (2002)
+      // <= installedVersionCode (5002) — ветка UpdateUpToDate в сервисе.
+      expect(apk!.versionCode <= 5002, isTrue);
     });
 
     test('чужой packageId -> InvalidLinkError', () {
       expect(
         () => manifestFixture().selectApk(
           'arm64-v8a',
-          1,
           expectedPackageId: 'com.other.app',
         ),
         throwsA(isA<InvalidLinkError>()),
@@ -161,21 +160,24 @@ void main() {
     test('неизвестный ABI -> fallback на arm64-v8a', () {
       final apk = manifestFixture().selectApk(
         'mips',
-        1,
         expectedPackageId: 'io.github.oustery.dazed',
       );
       expect(apk, isNotNull);
     });
 
-    test('isNewerThan учитывает per-ABI versionCode', () {
+    test('v0.1.14: решение «новее?» — по per-ABI versionCode в сервисе', () {
+      // Метод isNewerThan из манифеста удалён вместе с броском
+      // UnsupportedError: сравнение versionCode выполняет UpdateService
+      // (_fetchLatest): apk.versionCode > installed -> UpdateAvailable,
+      // иначе UpdateUpToDate. Здесь фиксируем контракт per-ABI кодов.
       final m = manifestFixture();
       final apk = m.selectApk(
         'arm64-v8a',
-        1001,
         expectedPackageId: 'io.github.oustery.dazed',
       );
-      expect(m.isNewerThan(apk!, 1001), isTrue);
-      expect(m.isNewerThan(apk, 2002), isFalse);
+      expect(apk!.versionCode, 2002);
+      expect(apk.versionCode > 1001, isTrue);
+      expect(apk.versionCode > 2002, isFalse);
     });
   });
 

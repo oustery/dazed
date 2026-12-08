@@ -60,7 +60,12 @@ Future<void> runUpdateCheck(
         ).showSnackBar(SnackBar(content: Text(s.updateUpToDate)));
       }
     case UpdateUnavailable():
-      LogService.I.warn(LogCategory.update, 'update: проверка не удалась');
+      // v0.1.14: причина сбоя — в журнал (reasonCode: integrity/манифест/
+      // network), прежде был голый факт «не удалась» без деталей.
+      LogService.I.warn(
+        LogCategory.update,
+        'update: проверка не удалась — ${result.reasonCode}',
+      );
       if (force && context.mounted) {
         ScaffoldMessenger.of(
           context,

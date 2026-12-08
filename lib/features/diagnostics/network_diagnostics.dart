@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/platform_channel.dart';
 import '../../core/errors/app_error.dart';
+import '../../core/log/log_service.dart';
 import '../../core/network/connect_factory.dart';
 import '../../core/network/doh_resolver.dart';
 import '../../design_system/tokens.dart';
@@ -202,12 +203,24 @@ Future<String> _plainProbe(String host, Duration timeout, Strings? s) async {
   }
 }
 
+/// Тип функции проверки хоста: инъекция в диалог для тестов
+/// (по умолчанию — реальная [checkHost]).
+typedef HostChecker =
+    Future<HostCheckResult> Function(String label, String host, {Strings? s});
+
 /// Диалог диагностики: строки по хостам, итог последней ошибки приложения
 /// (обезличенной — только тип и деталь, без ссылок).
 class NetworkDiagnosticsDialog extends ConsumerStatefulWidget {
-  const NetworkDiagnosticsDialog({super.key, this.lastError});
+  const NetworkDiagnosticsDialog({
+    super.key,
+    this.lastError,
+    this.checker = checkHost,
+  });
 
   final String? lastError;
+
+  /// Проверка хоста — инъекция для тестов (по умолчанию реальная).
+  final HostChecker checker;
 
   @override
   ConsumerState<NetworkDiagnosticsDialog> createState() =>
@@ -216,7 +229,12 @@ class NetworkDiagnosticsDialog extends ConsumerStatefulWidget {
 
 class _NetworkDiagnosticsDialogState
     extends ConsumerState<NetworkDiagnosticsDialog> {
-  List<HostCheckResult?> _results = const [null, null, null];
+  // v0.1.14: было const [null, null, null] — по завершении каждой проверки
+  // `_results[index] = result` бросало UnsupportedError
+  // ('Cannot modify an unmodifiable list'): три краша на каждое открытие
+  // диалога (полевой лог v0.1.13 #44–#46), построчный прогресс не работал.
+  // List.filled фиксированной длины допускает присваивание элементов.
+  List<HostCheckResult?> _results = List<HostCheckResult?>.filled(3, null);
   bool _running = true;
 
   static const _hosts = [
@@ -234,14 +252,14 @@ class _NetworkDiagnosticsDialogState
   Future<void> _run() async {
     setState(() {
       _running = true;
-      _results = const [null, null, null];
+      _results = List<HostCheckResult?>.filled(3, null);
     });
     final s = ref.read(stringsProvider);
     // Каждый хост проверяется независимо: недоступный не тормозит соседей.
     final checks = [
-      checkHost(s.diagHostYandex, _hosts[0], s: s),
-      checkHost(s.diagHostMail, _hosts[1], s: s),
-      checkHost(s.diagHostGitHub, _hosts[2], s: s),
+      widget.checker(s.diagHostYandex, _hosts[0], s: s),
+      widget.checker(s.diagHostMail, _hosts[1], s: s),
+      widget.checker(s.diagHostGitHub, _hosts[2], s: s),
     ];
     unawaited(checks[0].then((r) => _mountedSet(0, r)));
     unawaited(checks[1].then((r) => _mountedSet(1, r)));
@@ -257,6 +275,12 @@ class _NetworkDiagnosticsDialogState
   void _mountedSet(int index, HostCheckResult result) {
     if (!mounted) return;
     setState(() => _results[index] = result);
+    // v0.1.14: проверки идут мимо AppHttpClient (raw HttpClient) — в журнал
+    // их надо писать явно, иначе полевой лог не показывает диагностику.
+    LogService.I.info(
+      LogCategory.app,
+      'diag ${result.label}: ${result.ok ? 'ok' : 'fail'} — ${result.detail}',
+    );
   }
 
   /// v0.1.9: отчёт в буфер обмена — пользователь вставляет его в чат

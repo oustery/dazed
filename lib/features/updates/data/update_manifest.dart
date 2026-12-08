@@ -87,24 +87,18 @@ class UpdateManifest {
     );
   }
 
-  /// Пригодность для устройства: ABI, packageId, versionCode.
-  UpdateApk? selectApk(
-    String deviceAbi,
-    int installedVersionCode, {
-    required String expectedPackageId,
-  }) {
+  /// Пригодность для устройства: ABI, packageId.
+  ///
+  /// v0.1.14: монотонный рост versionCode здесь НЕ проверяется. «Установлена
+  /// актуальная версия» — норма, а не ошибка: прежде выборка бросала
+  /// UnsupportedError('not-newer-than-installed'), check() переводил его в
+  /// UpdateUnavailable('network'), и каждое обновление до последней версии
+  /// логировалось как сбой проверки обновлений (полевой лог v0.1.13).
+  /// Сравнение versionCode перенесено в UpdateService._fetchLatest.
+  UpdateApk? selectApk(String deviceAbi, {required String expectedPackageId}) {
     if (packageId != expectedPackageId) {
       throw const InvalidLinkError('package-id-mismatch');
     }
-    final apk = apks[deviceAbi] ?? apks['arm64-v8a'];
-    if (apk == null) return null;
-    // Монотонный рост versionCode для выбранного ABI (раздел 9 плана).
-    if (apk.versionCode <= installedVersionCode) {
-      throw const UnsupportedError('not-newer-than-installed');
-    }
-    return apk;
+    return apks[deviceAbi] ?? apks['arm64-v8a'];
   }
-
-  bool isNewerThan(UpdateApk apk, int installedVersionCode) =>
-      apk.versionCode > installedVersionCode;
 }

@@ -171,76 +171,125 @@ class MailCloudProvider implements CloudProvider {
         'limit': '$limit',
       },
     );
-    final resp = await retryWithBackoff(
-      () => http.get(uri, headers: _jsonHeaders()),
-    );
-    final text = resp.bodyText;
-    if (resp.status != 200) {
-      // v0.1.11: разбор 400 по конверту. Mail.ru отвечает и «своими»
-      // ошибками с HTTP 400 + JSON-конвертом (invalid — формат weblink не
-      // принят), и анти-ботом без конверта — сетезависимо (полевой отчёт
-      // v0.1.10: HTTP 400 в мобильной сети при работающем API из других
-      // сетей; песочница: GET / и folder — 200). Прежний код объявлял
-      // ЛЮБОЙ 400 «провайдер изменил ответы» — это путало полевой разбор.
-      if (resp.status == 400) {
-        final envelopeError = _weblinkEnvelopeError(text);
-        if (envelopeError == 'invalid') {
-          throw const InvalidLinkError('mail-weblink-invalid');
+    // v0.1.14: 400 без конверта (анти-бот край) — временное сетезависимое
+    // состояние (полевые отчёты v0.1.10 и v0.1.13: тот же запрос из другой
+    // сети проходит). Вместо немедленного отказа — одна повторная попытка
+    // «как браузер»: GET публичной страницы тем же клиентом (пул держит
+    // то же соединение), куки страницы и Referer страницы уходят с
+    // API-запросом. Конвертные ошибки (invalid/not_exists) — окончательные,
+    // повторов не запускают.
+    Object? lastError;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      var headers = _jsonHeaders();
+      if (attempt > 0) {
+        final cookie = await _publicPageCookie(weblink);
+        if (cookie != null) {
+          headers = {
+            ...headers,
+            'Cookie': cookie,
+            'Referer': '$_apiBase/public/${_encodeWeblink(weblink)}',
+          };
         }
-        if (envelopeError == 'not_exists') {
-          throw const NotFoundError('folder');
-        }
-        // Конверта нет: край Mail.ru отклоняет запросы этого клиента
-        // (анти-бот) — временное сетезависимое состояние, а не изменение
-        // API. «Сеть недоступна или сервис не отвечает» честнее «провайдер
-        // изменил ответы»; detail сохраняет причину для диагностики.
-        throw const NetworkError('mail-edge-400');
       }
-      throw mapProviderError(
-        status: resp.status,
-        body: text,
-        looksLikePassword: _looksLikePassword,
-        detail: 'folder',
+      final resp = await retryWithBackoff(
+        () => http.get(uri, headers: headers),
       );
-    }
-    Map<String, dynamic> payload;
-    try {
-      // v0.1.10: большие листинги — в изоляте (см. decodeJsonMap).
-      payload = await decodeJsonMap(text);
-    } on FormatException {
-      throw const ProviderChangedError('folder-not-json');
-    }
-    final statusField = payload['status'];
-    if (statusField is int && statusField != 200) {
-      // Ошибки приходят и с HTTP 200 внутри status/body. Нечисловой
-      // status (например строка) — не ошибка конверта: разбор продолжит
-      // проверка body и типовых полей.
-      final bodyObj = payload['body'];
-      final err = bodyObj is Map<String, dynamic>
-          ? (bodyObj['weblink'] is Map<String, dynamic>
-                ? (bodyObj['weblink']['error'] is String
-                      ? bodyObj['weblink']['error'] as String
-                      : null)
-                : null)
-          : null;
-      switch (err) {
-        case 'not_exists':
-        case 'expired':
-          throw NotFoundError(err);
-        case 'password_required':
-          throw PasswordRequiredError(err);
-        case 'access_denied':
-        case 'forbidden':
-          throw AccessDeniedError(err);
-        default:
-          throw ProviderChangedError('folder-status-$statusField');
+      final text = resp.bodyText;
+      if (resp.status != 200) {
+        // v0.1.11: разбор 400 по конверту. Mail.ru отвечает и «своими»
+        // ошибками с HTTP 400 + JSON-конвертом (invalid — формат weblink не
+        // принят), и анти-ботом без конверта — сетезависимо. Прежний код
+        // объявлял ЛЮБОЙ 400 «провайдер изменил ответы» — это путало
+        // полевой разбор.
+        if (resp.status == 400) {
+          final envelopeError = _weblinkEnvelopeError(text);
+          if (envelopeError == 'invalid') {
+            throw const InvalidLinkError('mail-weblink-invalid');
+          }
+          if (envelopeError == 'not_exists') {
+            throw const NotFoundError('folder');
+          }
+          // Конверта нет: край Mail.ru отклоняет запросы этого клиента.
+          // Тело ошибки (обезличенно) — в журнал: без него причина
+          // анти-бота в полевом логе была невидима (v0.1.13).
+          LogService.I.warn(
+            LogCategory.http,
+            'mail: folder API 400 без конверта'
+            ' (попытка ${attempt + 1}/2): ${describeResponseBody(text)}',
+          );
+          lastError = const NetworkError('mail-edge-400');
+          continue;
+        }
+        throw mapProviderError(
+          status: resp.status,
+          body: text,
+          looksLikePassword: _looksLikePassword,
+          detail: 'folder',
+        );
       }
+      Map<String, dynamic> payload;
+      try {
+        // v0.1.10: большие листинги — в изоляте (см. decodeJsonMap).
+        payload = await decodeJsonMap(text);
+      } on FormatException {
+        throw const ProviderChangedError('folder-not-json');
+      }
+      final statusField = payload['status'];
+      if (statusField is int && statusField != 200) {
+        // Ошибки приходят и с HTTP 200 внутри status/body. Нечисловой
+        // status (например строка) — не ошибка конверта: разбор продолжит
+        // проверка body и типовых полей.
+        final bodyObj = payload['body'];
+        final err = bodyObj is Map<String, dynamic>
+            ? (bodyObj['weblink'] is Map<String, dynamic>
+                  ? (bodyObj['weblink']['error'] is String
+                        ? bodyObj['weblink']['error'] as String
+                        : null)
+                  : null)
+            : null;
+        switch (err) {
+          case 'not_exists':
+          case 'expired':
+            throw NotFoundError(err);
+          case 'password_required':
+            throw PasswordRequiredError(err);
+          case 'access_denied':
+          case 'forbidden':
+            throw AccessDeniedError(err);
+          default:
+            throw ProviderChangedError('folder-status-$statusField');
+        }
+      }
+      final body = payload['body'];
+      if (body is! Map<String, dynamic>) {
+        throw const ProviderChangedError('folder-no-body');
+      }
+      return body;
     }
-    final body = payload['body'];
-    if (body is! Map<String, dynamic>) {
-      throw const ProviderChangedError('folder-no-body');
+    throw lastError ?? const NetworkError('mail-edge-400');
+  }
+
+  /// Куки публичной страницы (best-effort) для повторной попытки «как
+  /// браузер»: браузер перед API загружает страницу, куки уходят с
+  /// API-запросом. null — страница недоступна или куки не отдались.
+  /// Несколько Set-Cookie http-клиент склеивает запятыми: берём первый
+  /// cookie-pair (до «;»).
+  Future<String?> _publicPageCookie(String weblink) async {
+    final GuardedResponse resp;
+    try {
+      resp = await http.get(
+        Uri.parse('$_apiBase/public/${_encodeWeblink(weblink)}'),
+        headers: _jsonHeaders(),
+        timeout: const Duration(seconds: 20),
+      );
+    } on AppError {
+      return null;
     }
-    return body;
+    if (resp.status != 200) return null;
+    final raw = resp.header('set-cookie');
+    if (raw == null || raw.isEmpty) return null;
+    final first = raw.split(';').first.trim();
+    return first.isEmpty ? null : first;
   }
 
   CloudItem _parseItem(Map<String, dynamic> json) {

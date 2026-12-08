@@ -54,6 +54,20 @@ String describeTransportError(Object e, {int maxLength = 220}) {
   return 'transport: $s';
 }
 
+/// Фрагмент тела ответа для журнала (v0.1.14): URL вырезаются — ссылка
+/// трактуется как секрет доступа (R-04, раздел 8 плана); пробелы
+/// схлопываются, длина ограничена. Тело ошибки провайдера (анти-бот
+/// страница, конверт ошибки) — то, чего не хватало полевому разбору.
+String describeResponseBody(Object body, {int maxLength = 300}) {
+  var s = body.toString();
+  s = s.replaceAll(RegExp(r'[a-zA-Z][a-zA-Z0-9+.\-]*://\S+'), '');
+  s = s.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (s.length > maxLength) {
+    s = '${s.substring(0, maxLength)}…';
+  }
+  return s;
+}
+
 /// Простой семафор параллельности (R-23, итерация «Надёжность»).
 ///
 /// Зачем: retryWithBackoff уважает Retry-After, но параллельные обходы
@@ -110,7 +124,7 @@ class AppHttpClient {
     UrlGuard? guard,
     // v0.1.9: версия в UA — литерал, но тест test/core/app_http_test.dart
     // сверяет её с pubspec (упреждение дрейфа версий между релизами).
-    this.userAgent = 'Dazed/0.1.13 (public cloud links library)',
+    this.userAgent = 'Dazed/0.1.14 (public cloud links library)',
     this.maxRedirects = 5,
     bool Function(Uri uri)? hostValidator,
     int? maxConcurrentGets,
@@ -330,6 +344,13 @@ class AppHttpClient {
           case RedirectStop(:final error):
             throw error;
           case RedirectFollow(:final target):
+            // v0.1.14: каждый hop цепочки — в журнал (полевая диагностика:
+            // редиректы github.com/objects.githubusercontent.com и shard'ов
+            // mail.ru раньше были невидимы).
+            LogService.I.debug(
+              LogCategory.http,
+              '↪ $status → ${target.host}${target.path}',
+            );
             current = http.Request('GET', target)
               ..followRedirects = false
               ..headers.addAll(headers);
