@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../design_system/tokens.dart';
 import '../../../core/security/url_guard.dart';
 import '../../../providers/registry.dart';
 import '../../settings/application/settings_controller.dart';
@@ -113,9 +112,8 @@ class _LinkFieldState extends ConsumerState<LinkField> {
             hintText: s.libLinkHint,
             prefixIcon: const Icon(Icons.link_outlined),
             isDense: true,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(Ds.r24),
-            ),
+            // Форма поля — из InputDecorationTheme (r12): единственная
+            // форма ввода во всём приложении (прежде был локальный r24).
             suffixIcon: Row(
               mainAxisSize: MainAxisSize.min,
               children: [

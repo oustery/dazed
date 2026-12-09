@@ -1,6 +1,5 @@
 // R-12: material.dart де-факто заменяется material_ui —
 // отдельная задача миграции (см. README); подавление точечное.
-import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 // ignore: deprecated_member_use
@@ -8,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 
 /// Токены Material 3 Expressive «Dazed» (раздел 5.10 аудита, волна 3):
-/// формы (squircle ↔ pill), стекло (Frosted Glass) и движение (пружины).
+/// стекло (Frosted Glass) и движение (пружины).
 ///
 /// Единый источник для MorphingFab и FrostedGlass: экраны берут значения
 /// отсюда, а не литералами — хардкод запрещён аудитом. Движение: мелкие
@@ -20,8 +19,6 @@ import 'package:flutter/physics.dart';
 @immutable
 class DazedTokens extends ThemeExtension<DazedTokens> {
   const DazedTokens({
-    required this.shapeSquircleRadius,
-    required this.shapePillRadius,
     required this.shapeGlassRadius,
     required this.glassBlur,
     required this.glassTint,
@@ -38,11 +35,8 @@ class DazedTokens extends ThemeExtension<DazedTokens> {
   /// Построение из ColorScheme: цвет стекла — семантическая surface,
   /// контур — onSurface (задаётся непрозрачностью в [glassBorder]).
   factory DazedTokens.fromScheme(ColorScheme scheme) => DazedTokens(
-    // Формы: squircle FAB 20 dp, пилюля 28 dp (высота 56/2), стекло 24 dp.
-    shapeSquircleRadius: 20,
-    shapePillRadius: 28,
+    // Стекло: радиус 24 dp, blur 20, tint surface 70%, контур onSurface 10%.
     shapeGlassRadius: 24,
-    // Стекло: blur 20, tint surface 70%, контур onSurface 10%.
     glassBlur: 20,
     glassTint: scheme.surface,
     glassTintOpacity: 0.70,
@@ -57,8 +51,6 @@ class DazedTokens extends ThemeExtension<DazedTokens> {
   );
 
   // ===== Формы =====
-  final double shapeSquircleRadius;
-  final double shapePillRadius;
   final double shapeGlassRadius;
 
   // ===== Стекло =====
@@ -89,8 +81,6 @@ class DazedTokens extends ThemeExtension<DazedTokens> {
 
   @override
   DazedTokens copyWith({
-    double? shapeSquircleRadius,
-    double? shapePillRadius,
     double? shapeGlassRadius,
     double? glassBlur,
     Color? glassTint,
@@ -103,8 +93,6 @@ class DazedTokens extends ThemeExtension<DazedTokens> {
     double? springStiffness,
     double? springDamping,
   }) => DazedTokens(
-    shapeSquircleRadius: shapeSquircleRadius ?? this.shapeSquircleRadius,
-    shapePillRadius: shapePillRadius ?? this.shapePillRadius,
     shapeGlassRadius: shapeGlassRadius ?? this.shapeGlassRadius,
     glassBlur: glassBlur ?? this.glassBlur,
     glassTint: glassTint ?? this.glassTint,
@@ -122,12 +110,6 @@ class DazedTokens extends ThemeExtension<DazedTokens> {
   DazedTokens lerp(ThemeExtension<DazedTokens>? other, double t) {
     if (other is! DazedTokens) return this;
     return DazedTokens(
-      shapeSquircleRadius: lerpDouble(
-        shapeSquircleRadius,
-        other.shapeSquircleRadius,
-        t,
-      )!,
-      shapePillRadius: lerpDouble(shapePillRadius, other.shapePillRadius, t)!,
       shapeGlassRadius: lerpDouble(
         shapeGlassRadius,
         other.shapeGlassRadius,
@@ -156,8 +138,6 @@ class DazedTokens extends ThemeExtension<DazedTokens> {
 
   @override
   int get hashCode => Object.hash(
-    shapeSquircleRadius,
-    shapePillRadius,
     shapeGlassRadius,
     glassBlur,
     glassTint,
@@ -174,8 +154,6 @@ class DazedTokens extends ThemeExtension<DazedTokens> {
   @override
   bool operator ==(Object other) =>
       other is DazedTokens &&
-      other.shapeSquircleRadius == shapeSquircleRadius &&
-      other.shapePillRadius == shapePillRadius &&
       other.shapeGlassRadius == shapeGlassRadius &&
       other.glassBlur == glassBlur &&
       other.glassTint == glassTint &&
@@ -187,101 +165,6 @@ class DazedTokens extends ThemeExtension<DazedTokens> {
       other.motionLarge == motionLarge &&
       other.springStiffness == springStiffness &&
       other.springDamping == springDamping;
-}
-
-/// Squircle на Path (раздел 6.8 аудита: «собственный ShapeBorder на Path»).
-///
-/// Суперэллипс |x/a|^n + |y/b|^n = 1 при n = 4: непрерывный угол между
-/// кругом и прямоугольником. Радиус морфится лерпом 20 ↔ 28, поэтому
-/// один тип границы обслуживает и squircle, и пилюлю.
-class SquircleBorder extends ShapeBorder {
-  const SquircleBorder({this.radius = 20, this.side = BorderSide.none});
-
-  final double radius;
-  final BorderSide side;
-
-  /// Показатель суперэллипса: n = 4 — фирменный «squircle».
-  static const double exponent = 4;
-
-  /// Путь суперэллипса по прямоугольнику. 96 сэмплов на контур — без
-  /// изломов при любых размерах (FAB 56 dp, стекло 24+ dp).
-  static Path superellipsePath(Rect rect, {int samples = 96}) {
-    final cx = (rect.left + rect.right) / 2;
-    final cy = (rect.top + rect.bottom) / 2;
-    final a = rect.width / 2;
-    final b = rect.height / 2;
-    final twoN = 2 / exponent;
-    final path = Path();
-    for (var i = 0; i <= samples; i++) {
-      final theta = (i / samples) * 2 * math.pi;
-      // Знак по четвертям: x = a·sgn(cos)·|cos|^(2/n), y = b·sgn(sin)·|sin|^(2/n).
-      final x = cx + a * _signedPow(math.cos(theta), twoN);
-      final y = cy + b * _signedPow(math.sin(theta), twoN);
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
-    }
-    return path..close();
-  }
-
-  static double _signedPow(double v, double p) {
-    final sign = v < 0 ? -1.0 : 1.0;
-    return sign * math.pow(v.abs(), p).toDouble();
-  }
-
-  @override
-  Path getOuterPath(Rect rect, {TextDirection? textDirection}) =>
-      superellipsePath(rect.deflate(side.strokeInset));
-
-  @override
-  Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
-      superellipsePath(rect);
-
-  @override
-  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
-    if (side.style == BorderStyle.none) return;
-    canvas.drawPath(superellipsePath(rect), side.toPaint());
-  }
-
-  @override
-  ShapeBorder scale(double scaleFactor) => SquircleBorder(
-    radius: radius * scaleFactor,
-    side: side.scale(scaleFactor),
-  );
-
-  @override
-  ShapeBorder? lerpFrom(ShapeBorder? a, double t) {
-    if (a is SquircleBorder) {
-      return SquircleBorder(
-        radius: lerpDouble(a.radius, radius, t)!,
-        side: BorderSide.lerp(a.side, side, t),
-      );
-    }
-    return super.lerpFrom(a, t);
-  }
-
-  @override
-  ShapeBorder? lerpTo(ShapeBorder? b, double t) {
-    if (b is SquircleBorder) {
-      return SquircleBorder(
-        radius: lerpDouble(radius, b.radius, t)!,
-        side: BorderSide.lerp(side, b.side, t),
-      );
-    }
-    return super.lerpTo(b, t);
-  }
-
-  @override
-  EdgeInsetsGeometry get dimensions => EdgeInsets.all(side.width);
-
-  @override
-  bool operator ==(Object other) =>
-      other is SquircleBorder && other.radius == radius && other.side == side;
-
-  @override
-  int get hashCode => Object.hash(radius, side);
 }
 
 /// Пружинный запуск анимации (раздел 5.10: «SpringSimulation через

@@ -8,10 +8,6 @@ import 'package:flutter/material.dart';
 import 'dazed_tokens.dart';
 import 'tokens.dart';
 
-/// Вариант формы FAB (раздел 6.8): library — squircle 20, папка в
-/// режиме мультивыбора — пилюля 28.
-enum MorphFabShape { squircle, pill }
-
 /// Целевая ширина MorphingFab: без подписи — 56 dp (minSize из аудита),
 /// с подписью — отступы 16 + иконка 24 + зазор 8 + ширина текста.
 /// Чистая функция: тестируется без виджетов.
@@ -34,14 +30,16 @@ double morphFabWidth(
 }
 
 /// MorphingFab (раздел 6.8 аудита, волна 3): главное контекстное
-/// действие с морфом формы и размера на пружине 300 мс (M3 Expressive:
-/// изменение формы несёт смысл «действие изменилось»).
+/// действие с морфом размера и подписи на пружине 300 мс.
+///
+/// Форма — стадион (MD3: FAB полностью скруглён, радиус = высота/2);
+/// прежде был фирменный squircle 20 — от платформенного стандарта
+/// читалось как «неправильное скругление».
 ///
 /// Состояния: visible/hidden (поиск, пустая библиотека; в мультивыборе
 /// панель действий и FAB меняются ролями), loading (внутренний спиннер
 /// при старте задачи), disabled (onPressed == null — «ничего не
-/// выбрано»). Токены: primaryContainer/onPrimaryContainer, радиусы из
-/// [DazedTokens] (squircle 20 ↔ pill 28), тень level 3.
+/// выбрано»). Токены: primaryContainer/onPrimaryContainer, тень level 3.
 class MorphingFab extends StatefulWidget {
   const MorphingFab({
     super.key,
@@ -51,7 +49,6 @@ class MorphingFab extends StatefulWidget {
     this.semanticLabel,
     this.visible = true,
     this.loading = false,
-    this.shape = MorphFabShape.squircle,
   });
 
   final VoidCallback? onPressed;
@@ -67,7 +64,6 @@ class MorphingFab extends StatefulWidget {
 
   final bool visible;
   final bool loading;
-  final MorphFabShape shape;
 
   @override
   State<MorphingFab> createState() => _MorphingFabState();
@@ -79,12 +75,6 @@ class _MorphingFabState extends State<MorphingFab>
   late final AnimationController _morph = AnimationController.unbounded(
     vsync: this,
     value: widget.label == null ? 0 : 1,
-  );
-
-  // Морф формы: 0 — squircle 20, 1 — pill 28.
-  late final AnimationController _shape = AnimationController.unbounded(
-    vsync: this,
-    value: widget.shape == MorphFabShape.pill ? 1 : 0,
   );
 
   // Присутствие: 0 — скрыт, 1 — виден.
@@ -109,14 +99,6 @@ class _MorphingFabState extends State<MorphingFab>
         to: widget.label == null ? 0 : 1,
       );
     }
-    if (oldWidget.shape != widget.shape) {
-      _shape.animateSpring(
-        tokens.spring,
-        animationsEnabled: animationsOn,
-        from: _shape.value,
-        to: widget.shape == MorphFabShape.pill ? 1 : 0,
-      );
-    }
     if (oldWidget.visible != widget.visible) {
       _presence.animateSpring(
         tokens.spring,
@@ -130,7 +112,6 @@ class _MorphingFabState extends State<MorphingFab>
   @override
   void dispose() {
     _morph.dispose();
-    _shape.dispose();
     _presence.dispose();
     super.dispose();
   }
@@ -158,19 +139,15 @@ class _MorphingFabState extends State<MorphingFab>
       excludeSemantics: !widget.visible,
       label: widget.visible ? (widget.semanticLabel ?? widget.label) : null,
       child: AnimatedBuilder(
-        animation: Listenable.merge([_morph, _shape, _presence]),
+        animation: Listenable.merge([_morph, _presence]),
         builder: (context, _) {
           final presence = _presence.value.clamp(0.0, 1.0);
           if (presence <= 0) return const SizedBox.shrink();
 
           final morph = _morph.value.clamp(0.0, 1.0);
-          final shapeT = _shape.value.clamp(0.0, 1.0);
-          final radius = lerpDouble(
-            tokens.shapeSquircleRadius,
-            tokens.shapePillRadius,
-            shapeT,
-          )!;
-          final border = SquircleBorder(radius: radius);
+          // MD3: FAB полностью скруглён — стадион при любой ширине
+          // (свёрнутый 56×56 — круг, extended — пилюля).
+          const border = StadiumBorder();
           final width = lerpDouble(
             Ds.fabExtent,
             _extendedWidth(context, labelStyle),

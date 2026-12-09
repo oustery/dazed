@@ -290,16 +290,15 @@ class _FolderScreenState extends ConsumerState<FolderScreen> {
     final folder = ref.watch(folderControllerProvider(widget.sourceId));
 
     return Scaffold(
-      // Волна 3 (аудит 6.8): в мультивыборе FAB «Скачать (N)» — морф
-      // формы в пилюлю 28, loading при постановке в очередь, dynamic
-      // Semantics с суммой. FAB уступает место панели действий: скачало
-      // приложение-кнопку appbar больше нет — один CTA скачивания.
+      // Волна 3 (аудит 6.8): в мультивыборе FAB «Скачать (N)» — extended
+      // со стадионной формой (MD3), loading при постановке в очередь,
+      // dynamic Semantics с суммой. FAB уступает место панели действий:
+      // скачало приложение-кнопку appbar больше нет — один CTA скачивания.
       floatingActionButton: folder.maybeWhen(
         data: (state) {
           if (!state.selection.isActive) return null;
           final files = state.selection.downloadableFrom(state.items);
           return MorphingFab(
-            shape: MorphFabShape.pill,
             icon: Icons.download_outlined,
             label: s.selDownload.replaceAll('{n}', '${files.length}'),
             semanticLabel: selectedSemanticsLabel(files, s),
@@ -888,8 +887,13 @@ class _ItemTile extends ConsumerWidget {
                 child: Column(
                   children: [
                     Expanded(
+                      // Единый радиус превью и заглушки (порядок форм MD3:
+                      // прежде превью — 8, заглушка — 12).
                       child: item.previewUrl != null && !item.isFolder
-                          ? PreviewImage(url: item.previewUrl)
+                          ? PreviewImage(
+                              url: item.previewUrl,
+                              borderRadius: BorderRadius.circular(Ds.r12),
+                            )
                           : Container(
                               decoration: BoxDecoration(
                                 color:
@@ -949,6 +953,8 @@ class _ItemTile extends ConsumerWidget {
                   child: PreviewImage(
                     url: item.previewUrl,
                     icon: _iconFor(item, kind),
+                    // Единый радиус превью с сеткой (MD3 extra-small 12).
+                    borderRadius: BorderRadius.circular(Ds.r12),
                   ),
                 )
               : CircleAvatar(

@@ -1,4 +1,3 @@
-import 'package:dazed/design_system/dazed_tokens.dart';
 import 'package:dazed/design_system/morphing_fab.dart';
 import 'package:dazed/design_system/theme.dart';
 // R-12: material.dart де-факто заменяется material_ui —
@@ -15,7 +14,6 @@ void main() {
     String? label,
     bool visible = true,
     bool loading = false,
-    MorphFabShape shape = MorphFabShape.squircle,
     String? semanticLabel,
     VoidCallback? onPressed,
   }) async {
@@ -31,7 +29,6 @@ void main() {
               semanticLabel: semanticLabel,
               visible: visible,
               loading: loading,
-              shape: shape,
             ),
           ),
         ),
@@ -41,6 +38,22 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump(const Duration(milliseconds: 200));
   }
+
+  group('morphFabWidth (аудит 6.8: minSize 56×56)', () {
+    const style = TextStyle(fontSize: 14);
+
+    test('без подписи — свёрнутый FAB 56', () {
+      expect(morphFabWidth(null, style), 56);
+      expect(morphFabWidth('', style), 56);
+    });
+
+    test('с подписью — шире 56 и растёт с длиной текста', () {
+      final short = morphFabWidth('OK', style);
+      final long = morphFabWidth('Добавить ссылку', style);
+      expect(short, greaterThan(56));
+      expect(long, greaterThan(short));
+    });
+  });
 
   testWidgets('extended FAB: высота 56, ширина шире свёрнутого', (
     tester,
@@ -101,7 +114,26 @@ void main() {
     semanticsHandle.dispose();
   });
 
-  testWidgets('disableAnimations: морф формы завершается мгновенно', (
+  testWidgets('форма — стадион (MD3: FAB полностью скруглён)', (tester) async {
+    // Исправление по отзыву: прежде FAB был squircle 20 — от платформенного
+    // M3-стадиона читалось как «неправильное скругление».
+    await pumpFab(tester, label: 'Добавить ссылку');
+    final container = tester.widget<Container>(
+      find.descendant(
+        of: find.byType(MorphingFab),
+        matching: find.byType(Container),
+      ),
+    );
+    expect(
+      (container.decoration as ShapeDecoration).shape,
+      isA<StadiumBorder>(),
+    );
+    // И у темы FAB тот же стадион — одинаковая форма везде.
+    final theme = Theme.of(tester.element(find.byType(MorphingFab)));
+    expect(theme.floatingActionButtonTheme.shape, isA<StadiumBorder>());
+  });
+
+  testWidgets('disableAnimations: морф подписи завершается мгновенно', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -109,36 +141,30 @@ void main() {
         theme: buildLightTheme(),
         home: MediaQuery(
           data: const MediaQueryData(disableAnimations: true),
-          child: const _ShapeSwapFab(),
+          child: const _LabelSwapFab(),
         ),
       ),
     );
     await tester.pump();
+    expect(tester.getSize(find.byType(MorphingFab)).width, 56);
     await tester.tap(find.byIcon(Icons.swap_horiz_outlined));
-    // Один кадр — без pumpAndSettle: пружина должна была быть пропущена.
+    // Один кадр — без pumpAndSettle: пружина должна была быть пропущена,
+    // extended-ширина установлена сразу.
     await tester.pump(const Duration(milliseconds: 16));
-    final container = tester.widget<Container>(
-      find.descendant(
-        of: find.byType(MorphingFab),
-        matching: find.byType(Container),
-      ),
-    );
-    final shape =
-        (container.decoration as ShapeDecoration).shape as SquircleBorder;
-    expect(shape.radius, 28);
+    expect(tester.getSize(find.byType(MorphingFab)).width, greaterThan(56));
   });
 }
 
-/// Переключатель формы для a11y-теста: тап меняет squircle → pill.
-class _ShapeSwapFab extends StatefulWidget {
-  const _ShapeSwapFab();
+/// Переключатель подписи для a11y-теста: тап разворачивает FAB.
+class _LabelSwapFab extends StatefulWidget {
+  const _LabelSwapFab();
 
   @override
-  State<_ShapeSwapFab> createState() => _ShapeSwapFabState();
+  State<_LabelSwapFab> createState() => _LabelSwapFabState();
 }
 
-class _ShapeSwapFabState extends State<_ShapeSwapFab> {
-  MorphFabShape _shape = MorphFabShape.squircle;
+class _LabelSwapFabState extends State<_LabelSwapFab> {
+  String? _label;
 
   @override
   Widget build(BuildContext context) {
@@ -147,17 +173,12 @@ class _ShapeSwapFabState extends State<_ShapeSwapFab> {
       children: [
         IconButton(
           icon: const Icon(Icons.swap_horiz_outlined),
-          onPressed: () => setState(
-            () => _shape = _shape == MorphFabShape.squircle
-                ? MorphFabShape.pill
-                : MorphFabShape.squircle,
-          ),
+          onPressed: () => setState(() => _label ??= 'Скачать (2)'),
         ),
         MorphingFab(
           onPressed: () {},
           icon: Icons.download_outlined,
-          label: 'Скачать (2)',
-          shape: _shape,
+          label: _label,
         ),
       ],
     );

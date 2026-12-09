@@ -81,6 +81,14 @@ void main() {
       bodyPairs,
       'текст на inverseSurface (tooltip)',
     ),
+    // Нeтекстовый контраст 3:1 (скилл pro-rules: Icon Contrast) —
+    // значки-заглушки сетки превью на контейнере-подложке.
+    (
+      s.outline,
+      s.surfaceContainerHighest,
+      largePairs,
+      'значки-заглушки / фон превью',
+    ),
   ];
 
   test('Светлая тема: контраст основных пар не ниже AA', () {

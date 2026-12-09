@@ -113,10 +113,9 @@ ThemeData _base(ColorScheme scheme, Color surfaceContainer) {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
-      // M3: радиус FAB/extended — 16 dp.
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Ds.r16),
-      ),
+      // M3: FAB полностью скруглён — стадион (радиус = высота/2).
+      // Прежнее 16 dp было наследием M2 и расходилось с MorphingFab.
+      shape: const StadiumBorder(),
     ),
     tooltipTheme: TooltipThemeData(
       decoration: BoxDecoration(
