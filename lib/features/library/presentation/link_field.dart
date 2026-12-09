@@ -137,18 +137,28 @@ class _LinkFieldState extends ConsumerState<LinkField> {
             ),
           ),
         ),
+        // Подсказка-пример в пустом поле (аудит видео: прежде тут висела
+        // «ошибка валидации» без ввода — поле выглядело сломанным).
         if (!hasText && !_focus.hasFocus) ...[
           const SizedBox(height: 4),
           Text(
-            s.libLinkInvalid,
+            s.libLinkExample,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.outline,
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
         ],
         if (hasText) ...[
           const SizedBox(height: 8),
-          Row(
+          // Wrap вместо Row (баг по видео): строка с провайдером и
+          // кнопкой «Открыть содержимое» не помещалась в ширину экрана
+          // на 480 dp — кнопка вылетала за правый край. Wrap переносит
+          // кнопку на вторую строку, spacing — вместо рукописных
+          // SizedBox'ов.
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (_target != null) ...[
                 Icon(
@@ -156,12 +166,10 @@ class _LinkFieldState extends ConsumerState<LinkField> {
                   size: 18,
                   color: theme.colorScheme.primary,
                 ),
-                const SizedBox(width: 6),
                 Text(switch (_target!.provider) {
                   ProviderId.yandexDisk => s.providerYandex,
                   ProviderId.mailCloud => s.providerMail,
                 }, style: theme.textTheme.labelLarge),
-                const SizedBox(width: 8),
                 Text(
                   _target!.kind == LinkKind.file ? s.fileKind : s.folderName,
                   style: theme.textTheme.bodySmall?.copyWith(
@@ -169,15 +177,12 @@ class _LinkFieldState extends ConsumerState<LinkField> {
                   ),
                 ),
               ] else
-                Expanded(
-                  child: Text(
-                    s.libLinkInvalid,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
-                    ),
+                Text(
+                  s.libLinkInvalid,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.error,
                   ),
                 ),
-              if (_target != null) const Spacer(),
               FilledButton.icon(
                 icon: const Icon(Icons.arrow_forward_outlined, size: 18),
                 label: Text(s.libLinkOpen),

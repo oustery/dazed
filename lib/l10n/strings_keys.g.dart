@@ -100,6 +100,7 @@ mixin StringsKeysMixin {
   String get shareTooltip => get('shareTooltip');
   String get removeTooltip => get('removeTooltip');
   String get libLinkHint => get('libLinkHint');
+  String get libLinkExample => get('libLinkExample');
   String get libLinkPaste => get('libLinkPaste');
   String get libLinkOpen => get('libLinkOpen');
   String get libLinkInvalid => get('libLinkInvalid');
@@ -214,6 +215,10 @@ mixin StringsKeysMixin {
   String get logExportFailed => get('logExportFailed');
   String get logSearchHint => get('logSearchHint');
   String get logFilterAll => get('logFilterAll');
+  String get logLevelDebug => get('logLevelDebug');
+  String get logLevelInfo => get('logLevelInfo');
+  String get logLevelWarn => get('logLevelWarn');
+  String get logLevelError => get('logLevelError');
   String get logEmpty => get('logEmpty');
   String get logNewEntries => get('logNewEntries');
   String get logClearTitle => get('logClearTitle');

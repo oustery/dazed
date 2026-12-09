@@ -308,18 +308,23 @@ class _FilterBar extends StatelessWidget {
           ),
           const SizedBox(width: Ds.s8),
           for (final level in LogLevel.values) ...[
-            FilterChip(
-              label: Text(level.label),
-              selected: selected.contains(level),
-              onSelected: (on) {
-                final set = {...selected};
-                if (on) {
-                  set.add(level);
-                } else {
-                  set.remove(level);
-                }
-                onChanged(set);
-              },
+            // Аудит видео: одно-буквенные чипы D/I/W/E без расшифровки
+            // непонятны — tooltip объясняет уровень каждой букве.
+            Tooltip(
+              message: levelTooltip(level, s),
+              child: FilterChip(
+                label: Text(level.label),
+                selected: selected.contains(level),
+                onSelected: (on) {
+                  final set = {...selected};
+                  if (on) {
+                    set.add(level);
+                  } else {
+                    set.remove(level);
+                  }
+                  onChanged(set);
+                },
+              ),
             ),
             const SizedBox(width: Ds.s8),
           ],
@@ -328,6 +333,14 @@ class _FilterBar extends StatelessWidget {
     );
   }
 }
+
+/// Расшифровка уровня журнала для tooltip чипа фильтра.
+String levelTooltip(LogLevel level, Strings s) => switch (level) {
+  LogLevel.debug => s.logLevelDebug,
+  LogLevel.info => s.logLevelInfo,
+  LogLevel.warning => s.logLevelWarn,
+  LogLevel.error => s.logLevelError,
+};
 
 /// Строка журнала: моно-шрифт, цвет по уровню, тап — подробность,
 /// долгий тап — копирование записи.

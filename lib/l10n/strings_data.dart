@@ -26,7 +26,7 @@ const Map<String, String> kStringsRu = {
       'Вставьте публичную ссылку Яндекс Диска или Облака Mail.ru — приложение покажет содержимое и скачает файлы. Аккаунт не требуется.',
   'libraryEmptyCta': 'Добавить ссылку',
   'addLinkTooltip': 'Добавить ссылку',
-  'searchSourcesHint': 'Поиск по сохранённым источникам',
+  'searchSourcesHint': 'Поиск по источникам',
   'favoritesSection': 'Избранное',
   'downloadsTitle': 'Загрузки',
   'settingsTooltip': 'Настройки',
@@ -88,7 +88,7 @@ const Map<String, String> kStringsRu = {
   'errStorageBody':
       'Недостаточно места или хранилище недоступно. Проверьте свободное место в настройках.',
 
-  'folderSearchHint': 'Поиск в загруженной папке',
+  'folderSearchHint': 'Поиск в папке',
   'folderSearchScope':
       'Поиск работает только по уже загруженным элементам папки, а не по всему облаку.',
   'folderEmpty': 'Папка пуста',
@@ -124,7 +124,8 @@ const Map<String, String> kStringsRu = {
 
   // v0.1.16 (волна 1 аудита): приём ссылки на главном, мультивыбор,
   // место сохранения, офлайн-баннер, онбординг.
-  'libLinkHint': 'Публичная ссылка Яндекс Диска или Облака…',
+  'libLinkHint': 'Ссылка на облако…',
+  'libLinkExample': 'Яндекс Диск или Облако Mail.ru — без аккаунта',
   'libLinkPaste': 'Вставить из буфера',
   'libLinkOpen': 'Открыть содержимое',
   'libLinkInvalid': 'Это не похоже на публичную ссылку облака',
@@ -258,6 +259,10 @@ const Map<String, String> kStringsRu = {
   'logExportFailed': 'Не удалось сохранить журнал',
   'logSearchHint': 'Поиск по журналу',
   'logFilterAll': 'Все',
+  'logLevelDebug': 'Отладочные записи (D)',
+  'logLevelInfo': 'Информация (I)',
+  'logLevelWarn': 'Предупреждения (W)',
+  'logLevelError': 'Ошибки (E)',
   'logEmpty': 'Журнал пуст',
   'logNewEntries': '{n} новых',
   'logClearTitle': 'Очистить журнал?',
@@ -367,7 +372,7 @@ const Map<String, String> kStringsEn = {
       'Paste a Yandex Disk or Mail.ru Cloud public link — the app shows the contents and downloads the files. No account required.',
   'libraryEmptyCta': 'Add link',
   'addLinkTooltip': 'Add link',
-  'searchSourcesHint': 'Search saved sources',
+  'searchSourcesHint': 'Search sources',
   'favoritesSection': 'Favorites',
   'downloadsTitle': 'Downloads',
   'settingsTooltip': 'Settings',
@@ -433,7 +438,7 @@ const Map<String, String> kStringsEn = {
   'diagTlsHint':
       'TLS handshake rejected on a working network. This is a sign of HTTPS filtering: antivirus, filtering «Private DNS», a corporate profile or DPI intercepting connections. A browser may work because it trusts the filter certificate; the app does not. Disable filtering for Dazed or try another network (mobile instead of Wi-Fi).',
 
-  'folderSearchHint': 'Search in the loaded folder',
+  'folderSearchHint': 'Search in folder',
   'folderSearchScope':
       'Search works only over the folder items already loaded, not the whole cloud.',
   'folderEmpty': 'Folder is empty',
@@ -469,7 +474,8 @@ const Map<String, String> kStringsEn = {
 
   // v0.1.16 (audit wave 1): link field on library, multi-select,
   // save location, offline banner, onboarding.
-  'libLinkHint': 'Public Yandex Disk or Mail.ru cloud link…',
+  'libLinkHint': 'Cloud link…',
+  'libLinkExample': 'Yandex Disk or Mail.ru Cloud — no account needed',
   'libLinkPaste': 'Paste from clipboard',
   'libLinkOpen': 'Open contents',
   'libLinkInvalid': 'This does not look like a public cloud link',
@@ -599,6 +605,10 @@ const Map<String, String> kStringsEn = {
   'logExportFailed': 'Could not save the log',
   'logSearchHint': 'Search the log',
   'logFilterAll': 'All',
+  'logLevelDebug': 'Debug entries (D)',
+  'logLevelInfo': 'Information (I)',
+  'logLevelWarn': 'Warnings (W)',
+  'logLevelError': 'Errors (E)',
   'logEmpty': 'Log is empty',
   'logNewEntries': '{n} new',
   'logClearTitle': 'Clear the log?',

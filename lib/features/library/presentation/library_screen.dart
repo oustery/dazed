@@ -113,6 +113,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final offline = ref.watch(offlineProvider).value ?? false;
     final searchActive = _query.isNotEmpty;
     final hasSources = library.value?.sources.isNotEmpty ?? false;
+    // Аудит видео: при фокусе поля ссылки/поиска FAB висел над
+    // клавиатурой и перекрывал контекст ввода (M3: FAB уступает поле).
+    final focusScope = FocusScope.of(context);
+    final linkFieldFocus = focusScope.hasFocus;
     final sourcesEmpty = library.maybeWhen(
       data: (state) => state.sources.isEmpty,
       orElse: () => false,
@@ -176,7 +180,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       },
       child: Scaffold(
         floatingActionButton: MorphingFab(
-          visible: hasSources && !searchActive,
+          // Аудит видео: FAB скрыт и при вводе — не висит над клавиатурой.
+          visible: hasSources && !searchActive && !linkFieldFocus,
           icon: Icons.add_link_outlined,
           label: s.libraryEmptyCta,
           semanticLabel: s.addLinkTooltip,

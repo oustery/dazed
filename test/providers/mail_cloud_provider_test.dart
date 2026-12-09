@@ -107,10 +107,28 @@ extension _ToStreamed on http.Response {
 const folderOk = '''
 {"status":200,"body":{"type":"folder","name":"noema-sources",
  "weblink":"oxLS/4ZnDN8UJw",
+ "count":{"folders":1,"files":1},
  "list":[
    {"type":"file","name":"a.tar.gz","size":3370,"mtime":1788849976,
     "weblink":"oxLS/4ZnDN8UJw/a.tar.gz"},
    {"type":"folder","name":"docs","weblink":"oxLS/4ZnDN8UJw/docs"}
+ ]}}
+''';
+
+/// Аудит видео: медиа-файлы (фото/видео) получают превью thumb-хоста,
+/// документы и папки — нет.
+const folderMedia = '''
+{"status":200,"body":{"type":"folder","name":"clips",
+ "weblink":"ckb9/L1P7LGCGo",
+ "count":{"folders":0,"files":3},
+ "list":[
+   {"type":"file","name":"video 1.mp4","size":1850451,"mtime":1784926510,
+    "weblink":"ckb9/L1P7LGCGo/video 1.mp4"},
+   {"type":"file","name":"photo (2).jpg","size":1518189,
+    "weblink":"ckb9/L1P7LGCGo/photo (2).jpg"},
+   {"type":"file","name":"archive.zip","size":900,
+    "weblink":"ckb9/L1P7LGCGo/archive.zip"},
+   {"type":"folder","name":"sub","weblink":"ckb9/L1P7LGCGo/sub"}
  ]}}
 ''';
 
@@ -175,6 +193,39 @@ void main() {
     // У папок mtime отсутствует — DateTime.nullable это отражает
     expect(page.items[0].modified, isNotNull);
     expect(page.items[1].modified, isNull);
+    // Аудит видео: count-объект конверта (folders+files) становится
+    // total страницы — счётчик экрана покажет «n из m».
+    expect(page.total, 2);
+  });
+
+  test('listFolder: превью — медиа-файлам, не документам и папкам', () async {
+    final mock = MailMock(
+      folder: {'ckb9/L1P7LGCGo': (200, folderMedia)},
+      dispatcher: ['{}'],
+    );
+    final provider = MailCloudProvider(httpClient: client(mock));
+    final target = const UrlGuard().requireLink(
+      'https://cloud.mail.ru/public/ckb9/L1P7LGCGo',
+    );
+    final link = await provider.resolve(target);
+    final page = await provider.listFolder(link, offset: 0, limit: 10);
+
+    // Видео и фото: thumb-хост Облака (формат og:image публичной страницы).
+    expect(
+      page.items[0].previewUrl,
+      'https://thumb.cloud.mail.ru/weblink/thumb/vxw0/'
+      'ckb9/L1P7LGCGo/video%201.mp4?wm=true',
+    );
+    expect(
+      page.items[1].previewUrl,
+      'https://thumb.cloud.mail.ru/weblink/thumb/vxw0/'
+      'ckb9/L1P7LGCGo/photo%20(2).jpg?wm=true',
+    );
+    // Документ (zip) и папка: без превью — заглушки в сетке.
+    expect(page.items[2].previewUrl, isNull);
+    expect(page.items[3].previewUrl, isNull);
+    // total = folders + files = 0 + 3.
+    expect(page.total, 3);
   });
 
   test('HTTP 404 -> NotFoundError', () async {

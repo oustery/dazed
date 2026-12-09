@@ -68,18 +68,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             leading: const Icon(Icons.dark_mode_outlined),
             title: Text(s.themeLabel),
             trailing: SegmentedButton<ThemeMode>(
+              // Аудит видео: сегменты без подписей не растягиваются —
+              // тройка иконок помещается в trailing любой строки.
               segments: const [
                 ButtonSegment(
                   value: ThemeMode.system,
                   icon: Icon(Icons.settings_suggest_outlined),
+                  tooltip: 'Auto',
                 ),
                 ButtonSegment(
                   value: ThemeMode.light,
                   icon: Icon(Icons.light_mode_outlined),
+                  tooltip: 'Light',
                 ),
                 ButtonSegment(
                   value: ThemeMode.dark,
                   icon: Icon(Icons.dark_mode_outlined),
+                  tooltip: 'Dark',
                 ),
               ],
               selected: {settings.themeMode},
@@ -88,12 +93,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           ListTile(
             leading: const Icon(Icons.language_outlined),
-            // Заголовок не сжимается сегментами при крупном системном шрифте.
-            title: Text(
-              s.languageLabel,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+            title: Text(s.languageLabel),
             trailing: SegmentedButton<AppLanguage>(
               segments: [
                 ButtonSegment(
@@ -133,10 +133,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(Ds.s16, 0, Ds.s16, 0),
             child: SegmentedButton<DohPreset>(
+              // Аудит видео: подпись «Выключен» переносилась на три
+              // строки («Вык/лю/чен») — у сегментов однострочный лейбл
+              // и запрет переполнения.
               segments: [
                 ButtonSegment(
                   value: DohPreset.off,
-                  label: Text(s.dohOff),
+                  label: Text(
+                    s.dohOff,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   icon: const Icon(Icons.public_off_outlined),
                 ),
                 const ButtonSegment(
@@ -146,7 +153,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const ButtonSegment(value: DohPreset.google, label: Text('G')),
                 ButtonSegment(
                   value: DohPreset.custom,
-                  label: Text(s.dohCustom),
+                  label: Text(
+                    s.dohCustom,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   icon: const Icon(Icons.edit_outlined),
                 ),
               ],

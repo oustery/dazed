@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import '../../core/errors/app_error.dart';
 import '../../core/log/log_service.dart';
+import '../../core/media/media_type.dart';
 import '../../core/network/app_http.dart';
 import '../../core/network/cancellation.dart';
 import '../../core/util/isolate_json.dart';
@@ -47,7 +48,8 @@ class MailCloudProvider implements CloudProvider {
   ProviderCapabilities get capabilities => const ProviderCapabilities(
     pagination: true,
     serverSort: false,
-    previews: false,
+    // Аудит видео: превью видео/фото включены — view-хост API folder.
+    previews: true,
     streaming: false,
     passwordLinks: false,
     folderDownload: false,
@@ -145,16 +147,26 @@ class MailCloudProvider implements CloudProvider {
         .whereType<Map<String, dynamic>>()
         .map(_parseItem)
         .toList(growable: false);
-    // R-08: total не гарантирован — hasMore по полноте страницы.
+    // Аудит видео: конверт folder API отдаёт count как ОБЪЕКТ
+    // {"folders": n, "files": m} (живой тест). Итог — сумма папок и
+    // файлов; с ней счётчик экрана показывает «n из m», а hasMore
+    // считается сравнением, а не полнотой страницы (R-08).
+    final rawCount = body['count'];
+    final countObj = rawCount is Map<String, dynamic> ? rawCount : null;
+    final folders = countObj?['folders'];
+    final files = countObj?['files'];
+    final total = (folders is int && files is int) ? folders + files : null;
     final page = FolderPaginator.build(
       items: parsed,
       offset: offset,
       limit: limit,
+      total: total,
     );
     LogService.I.info(
       LogCategory.provider,
       'mail: list ${page.items.length} items'
-      ' (offset $offset, hasMore=${page.hasMore}, weblink $weblink)',
+      ' (offset $offset, hasMore=${page.hasMore}, total ${page.total}, '
+      'weblink $weblink)',
     );
     return page;
   }
@@ -309,10 +321,45 @@ class MailCloudProvider implements CloudProvider {
           ? DateTime.fromMillisecondsSinceEpoch(mtime * 1000, isUtc: true)
           : null,
       mimeType: null,
-      previewUrl: null,
+      // Аудит видео: превью видео/фото — thumb-хост Облака. Формат
+      // подтверждён живым тестом (HTML публичной страницы строит
+      // такие же URL; сегмент после /thumb/ не валидируется).
+      previewUrl: _previewUrl(
+        rawWeblink,
+        type,
+        fileName: rawName is String ? rawName : null,
+      ),
       canDownload: type != 'folder',
     );
   }
+
+  /// Превью-URL медиафайла по weblink. Аудит видео: сетка папки Mail.ru
+  /// показывала только иконки-заглушки. Формат:
+  /// `https://thumb.cloud.mail.ru/weblink/thumb/vxw0/<weblink>?wm=true`
+  /// — как в meta og:image публичной страницы (живой тест: JPEG 200 OK).
+  /// Только фото/видео: для документов thumb отвечает ошибкой.
+  static String? _previewUrl(
+    Object? rawWeblink,
+    String? type, {
+    String? fileName,
+  }) {
+    if (rawWeblink is! String || rawWeblink.isEmpty) return null;
+    if (type == 'folder') return null;
+    final name = fileName ?? '';
+    final kind = const MediaTypeDetector().detect(
+      mimeType: null,
+      fileName: name,
+    );
+    if (kind != MediaKind.image && kind != MediaKind.video) return null;
+    return '$_thumbBase${_encodeWeblinkStatic(rawWeblink)}?wm=true';
+  }
+
+  /// Кодирование сегментов weblink для статического контекста.
+  static String _encodeWeblinkStatic(String weblink) =>
+      weblink.split('/').map(Uri.encodeComponent).join('/');
+
+  static const String _thumbBase =
+      'https://thumb.cloud.mail.ru/weblink/thumb/vxw0/';
 
   @override
   Future<String> resolveDownloadUrl(
