@@ -124,6 +124,13 @@ jobs:
     name: Emulator API ${{ matrix.api-level }} (integration)
     runs-on: ubuntu-latest
     needs: quality
+    # 2026-12-09: у ubuntu-latest раннеров нет /dev/kvm — эмулятор
+    # отказывается стартовать (software CPU emulation is not supported),
+    # 1200 c ожидания не помогают. Пока KVM не вернётся, матрица
+    # информационная: падения не ломают CI. Реальный гейт — quality
+    # (analyze + unit/widget) и release-workflow. Удалить флаг при
+    # возврате KVM.
+    continue-on-error: true
     timeout-minutes: 50
     strategy:
       fail-fast: false
