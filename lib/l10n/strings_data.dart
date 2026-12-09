@@ -196,6 +196,11 @@ const Map<String, String> kStringsRu = {
   'playerPause': 'Пауза',
   'playerFullscreen': 'Полноэкранный режим',
   'playerSpeed': 'Скорость',
+  // Макет CloudBox: нижний док плеера — mute / PiP / доп. параметры.
+  'playerPip': 'Картинка в картинке',
+  'playerMute': 'Выключить звук',
+  'playerUnmute': 'Включить звук',
+  'playerMore': 'Дополнительные параметры',
   // Волна 3 (аудит 6.7): DoubleTap-зоны ±10 с и «Продолжаем с 12:34».
   'playerSeekBack10': 'Перемотать на 10 секунд назад',
   'playerSeekForward10': 'Перемотать на 10 секунд вперёд',
@@ -207,6 +212,8 @@ const Map<String, String> kStringsRu = {
   'settingsTitle': 'Настройки',
   'sectionAppearance': 'Внешний вид',
   'themeLabel': 'Тема',
+  // Макет CloudBox: сегмент темы «Авто» (прежде «Системная»).
+  'themeAuto': 'Авто',
   'themeSystem': 'Системная',
   'themeLight': 'Светлая',
   'themeDark': 'Тёмная',
@@ -249,6 +256,8 @@ const Map<String, String> kStringsRu = {
   'diagTlsHint':
       'TLS-рукопожатие отклонено при рабочей сети. Это признак HTTPS-фильтрации: антивирус, «частный DNS» с фильтром, корпоративный профиль или DPI перехватывают соединения. Браузер может работать, потому что доверяет сертификату фильтра, а приложение — нет. Отключите фильтрацию для Dazed или попробуйте другую сеть (мобильную вместо Wi-Fi).',
   'sectionDiagnostics': 'Диагностика',
+  // Макет CloudBox: единая секция библиотеки и диагностики.
+  'sectionLibraryDiagnostics': 'Библиотека и диагностика',
   'logTitle': 'Журнал приложения',
   'logDesc': 'Полный лог: HTTP-запросы, провайдеры, загрузки, ошибки',
   'logEntryCount': 'Записей: {n}',
@@ -329,6 +338,9 @@ const Map<String, String> kStringsRu = {
   'dohLabel': 'DNS-over-HTTPS',
   'dohDesc': 'Имена резолвит доверенный сервер; при сбое — системный DNS',
   'dohOff': 'Выключен',
+  // Макет CloudBox: короткая метка сегмента (трёхстрочный перенос
+  // «Выключен» в 4 колонках не влезает).
+  'dohOffShort': 'Выкл',
   'dohCloudflare': 'Cloudflare',
   'dohGoogle': 'Google',
   'dohCustom': 'Свой',
@@ -550,6 +562,10 @@ const Map<String, String> kStringsEn = {
   'playerPause': 'Pause',
   'playerFullscreen': 'Fullscreen',
   'playerSpeed': 'Speed',
+  'playerPip': 'Picture-in-picture',
+  'playerMute': 'Mute',
+  'playerUnmute': 'Unmute',
+  'playerMore': 'More options',
   // Wave 3 (audit 6.7): DoubleTap ±10 s zones and the resume hint.
   'playerSeekBack10': 'Rewind 10 seconds',
   'playerSeekForward10': 'Forward 10 seconds',
@@ -561,6 +577,7 @@ const Map<String, String> kStringsEn = {
   'settingsTitle': 'Settings',
   'sectionAppearance': 'Appearance',
   'themeLabel': 'Theme',
+  'themeAuto': 'Auto',
   'themeSystem': 'System',
   'themeLight': 'Light',
   'themeDark': 'Dark',
@@ -599,6 +616,7 @@ const Map<String, String> kStringsEn = {
   'diagPlainFail':
       'without connection factory: same failure — the network blocks the host, not the app',
   'sectionDiagnostics': 'Diagnostics',
+  'sectionLibraryDiagnostics': 'Library and diagnostics',
   'logTitle': 'Application log',
   'logDesc': 'Full log: HTTP requests, providers, downloads, errors',
   'logEntryCount': 'Entries: {n}',
@@ -678,6 +696,7 @@ const Map<String, String> kStringsEn = {
   'dohLabel': 'DNS-over-HTTPS',
   'dohDesc': 'Names resolve via a trusted resolver; falls back to system DNS',
   'dohOff': 'Off',
+  'dohOffShort': 'Off',
   'dohCloudflare': 'Cloudflare',
   'dohGoogle': 'Google',
   'dohCustom': 'Custom',

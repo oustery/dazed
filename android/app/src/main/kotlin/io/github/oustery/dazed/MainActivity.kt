@@ -7,7 +7,9 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.app.PictureInPictureParams
 import android.os.Build
+import android.util.Rational
 import android.provider.DocumentsContract
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
@@ -166,6 +168,24 @@ class MainActivity : FlutterActivity() {
                     "installedVersionName" -> {
                         val info = packageManager.getPackageInfo(packageName, 0)
                         result.success(info.versionName ?: "")
+                    }
+                    "enterPip" -> {
+                        // v0.1.22: picture-in-picture из плеера (макет
+                        // CloudBox). Android < 8 — no-op.
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            try {
+                                enterPictureInPictureMode(
+                                    PictureInPictureParams.Builder()
+                                        .setAspectRatio(Rational(16, 9))
+                                        .build()
+                                )
+                                result.success(true)
+                            } catch (e: Exception) {
+                                result.success(false)
+                            }
+                        } else {
+                            result.success(false)
+                        }
                     }
                     "canRequestPackageInstalls" -> result.success(canInstall())
                     "openInstallPermissionSettings" -> {

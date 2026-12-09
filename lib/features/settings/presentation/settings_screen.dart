@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/log/log_service.dart';
 import '../../../core/media/preview_cache.dart';
 import '../../../core/network/doh_resolver.dart';
+import '../../../design_system/components.dart';
 import '../../../design_system/tokens.dart';
 import '../../../l10n/strings.dart';
 import '../../library/application/library_controller.dart';
@@ -17,8 +18,13 @@ import '../../../app/platform_channel.dart';
 import '../../updates/presentation/update_flow.dart';
 import 'log_screen.dart';
 
-/// Экран «Настройки»: тема, язык, кеш, сеть, приватность, версия,
-/// ручная проверка обновления (раздел 3 плана).
+/// Экран «Настройки» по макету CloudBox M3: секционные карточки
+/// (rounded-md 16 на surface-container с hairline-разделителями),
+/// стадион-сегментные группы с галочкой, кастомный переключатель,
+/// слайдер лимита кеша с mono-значением, пилюли-бейджи.
+///
+/// Функционально то же, что прежде: тема, язык, Wi-Fi-only, DoH,
+/// кеш, место сохранения, экспорт/импорт, журнал, обновления (3 плана).
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -62,304 +68,242 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(s.settingsTitle)),
       body: ListView(
+        padding: const EdgeInsets.fromLTRB(Ds.s16, Ds.s4, Ds.s16, Ds.s32),
         children: [
           _SectionHeader(s.sectionAppearance),
-          ListTile(
-            leading: const Icon(Icons.dark_mode_outlined),
-            title: Text(s.themeLabel),
-            trailing: SegmentedButton<ThemeMode>(
-              // Аудит видео: сегменты без подписей не растягиваются —
-              // тройка иконок помещается в trailing любой строки.
-              segments: const [
-                ButtonSegment(
-                  value: ThemeMode.system,
-                  icon: Icon(Icons.settings_suggest_outlined),
-                  tooltip: 'Auto',
-                ),
-                ButtonSegment(
-                  value: ThemeMode.light,
-                  icon: Icon(Icons.light_mode_outlined),
-                  tooltip: 'Light',
-                ),
-                ButtonSegment(
-                  value: ThemeMode.dark,
-                  icon: Icon(Icons.dark_mode_outlined),
-                  tooltip: 'Dark',
-                ),
-              ],
-              selected: {settings.themeMode},
-              onSelectionChanged: (set) => controller.setThemeMode(set.first),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.language_outlined),
-            title: Text(s.languageLabel),
-            trailing: SegmentedButton<AppLanguage>(
-              segments: [
-                ButtonSegment(
-                  value: AppLanguage.system,
-                  label: Text(s.languageSystem),
-                ),
-                const ButtonSegment(
-                  value: AppLanguage.russian,
-                  label: Text('RU'),
-                ),
-                const ButtonSegment(
-                  value: AppLanguage.english,
-                  label: Text('EN'),
-                ),
-              ],
-              selected: {settings.language},
-              onSelectionChanged: (set) => controller.setLanguage(set.first),
-            ),
-          ),
-          _SectionHeader(s.sectionNetwork),
-          SwitchListTile(
-            secondary: const Icon(Icons.wifi_outlined),
-            title: Text(s.wifiOnly),
-            subtitle: Text(s.wifiOnlyDesc),
-            value: settings.wifiOnly,
-            onChanged: (v) => controller.setWifiOnly(v),
-          ),
-          // R-17: DoH-резолвер. Пресет выбирается сегментами; для «Свой»
-          // появляется поле адреса. Применяется к сети сразу (DohGate).
-          ListTile(
-            leading: const Icon(Icons.dns_outlined),
-            title: Text(s.dohLabel),
-            // Волна 2 (аудит): список DNS-пресетов с адресами —
-            // пользователь видит, куда уходят запросы.
-            subtitle: Text(s.dohListDesc),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Ds.s16, 0, Ds.s16, 0),
-            child: SegmentedButton<DohPreset>(
-              // Аудит видео: подпись «Выключен» переносилась на три
-              // строки («Вык/лю/чен») — у сегментов однострочный лейбл
-              // и запрет переполнения.
-              segments: [
-                ButtonSegment(
-                  value: DohPreset.off,
-                  label: Text(
-                    s.dohOff,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+          _SectionCard(
+            children: [
+              // Тема (макет: заголовок над сегментами — «стек» не давит
+              // сегменты на узких экранах).
+              _SegmentRow(
+                icon: Icons.dark_mode_outlined,
+                title: s.themeLabel,
+                segments: [
+                  DazedSegment(ThemeMode.system, s.themeAuto),
+                  DazedSegment(
+                    ThemeMode.light,
+                    s.themeLight,
+                    icon: Icons.light_mode_outlined,
                   ),
-                  icon: const Icon(Icons.public_off_outlined),
-                ),
-                const ButtonSegment(
-                  value: DohPreset.cloudflare,
-                  label: Text('CF'),
-                ),
-                const ButtonSegment(value: DohPreset.google, label: Text('G')),
-                ButtonSegment(
-                  value: DohPreset.custom,
-                  label: Text(
-                    s.dohCustom,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  icon: const Icon(Icons.edit_outlined),
-                ),
-              ],
-              selected: {settings.dohPreset},
-              onSelectionChanged: (set) {
-                HapticFeedback.selectionClick();
-                controller.setDoh(set.first);
-              },
-            ),
-          ),
-          if (settings.dohPreset == DohPreset.custom)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Ds.s16, Ds.s8, Ds.s16, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    controller: _dohUrlController,
-                    keyboardType: TextInputType.url,
-                    decoration: InputDecoration(
-                      hintText: s.dohCustomHint,
-                      errorText: _dohUrlValid ? null : s.dohCustomInvalid,
-                    ),
-                    onChanged: (v) {
-                      setState(() {
-                        _dohUrlValid = isValidDohUrl(v);
-                      });
-                      if (_dohUrlValid) {
-                        controller.setDoh(DohPreset.custom, customUrl: v);
-                      }
-                    },
+                  DazedSegment(
+                    ThemeMode.dark,
+                    s.themeDark,
+                    icon: Icons.dark_mode_outlined,
                   ),
                 ],
+                selected: settings.themeMode,
+                onChanged: (mode) {
+                  HapticFeedback.selectionClick();
+                  controller.setThemeMode(mode);
+                },
               ),
-            ),
+              _SegmentRow(
+                icon: Icons.language_outlined,
+                title: s.languageLabel,
+                segments: [
+                  DazedSegment(AppLanguage.system, s.languageSystem),
+                  const DazedSegment(AppLanguage.russian, 'RU'),
+                  const DazedSegment(AppLanguage.english, 'EN'),
+                ],
+                selected: settings.language,
+                onChanged: (lang) {
+                  HapticFeedback.selectionClick();
+                  controller.setLanguage(lang);
+                },
+              ),
+            ],
+          ),
+          _SectionHeader(s.sectionNetwork),
+          _SectionCard(
+            children: [
+              _SwitchRow(
+                icon: Icons.wifi_outlined,
+                title: s.wifiOnly,
+                subtitle: s.wifiOnlyDesc,
+                value: settings.wifiOnly,
+                onChanged: controller.setWifiOnly,
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _SegmentRow(
+                    icon: Icons.dns_outlined,
+                    title: s.dohLabel,
+                    subtitle: s.dohListDesc,
+                    // Аудит видео: у сегментов однострочный лейбл и запрет
+                    // переполнения; макет — короткое «Выкл» (4 колонки).
+                    segments: [
+                      DazedSegment(DohPreset.off, s.dohOffShort),
+                      const DazedSegment(DohPreset.cloudflare, 'Cloudflare'),
+                      const DazedSegment(DohPreset.google, 'Google'),
+                      DazedSegment(
+                        DohPreset.custom,
+                        s.dohCustom,
+                        icon: Icons.edit_outlined,
+                      ),
+                    ],
+                    selected: settings.dohPreset,
+                    minHeight: 38,
+                    onChanged: (preset) {
+                      HapticFeedback.selectionClick();
+                      controller.setDoh(preset);
+                    },
+                  ),
+                  if (settings.dohPreset == DohPreset.custom)
+                    Padding(
+                      padding: const EdgeInsets.only(top: Ds.s12),
+                      child: TextField(
+                        controller: _dohUrlController,
+                        keyboardType: TextInputType.url,
+                        decoration: InputDecoration(
+                          hintText: s.dohCustomHint,
+                          errorText: _dohUrlValid ? null : s.dohCustomInvalid,
+                        ),
+                        onChanged: (v) {
+                          setState(() {
+                            _dohUrlValid = isValidDohUrl(v);
+                          });
+                          if (_dohUrlValid) {
+                            controller.setDoh(DohPreset.custom, customUrl: v);
+                          }
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
           _SectionHeader(s.sectionStorage),
-          // Слайдер в подзаголовке: на узких экранах заголовок
-          // «Лимит кеша предпросмотров» не сжимается до вертикального
-          // переноса (скриншоты v0.1.1).
-          ListTile(
-            leading: const Icon(Icons.storage_outlined),
-            title: Text(s.cacheLimit),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(s.cacheLimitDesc),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Slider(
-                        min: 128,
-                        max: 2048,
-                        divisions: 15,
-                        label: '${settings.cacheLimitMb} ${s.unitMb}',
-                        value: settings.cacheLimitMb.toDouble(),
-                        onChanged: (v) => controller.setCacheLimitMb(v.round()),
-                      ),
-                    ),
-                    SizedBox(
-                      width: 72,
-                      child: Text(
-                        '${settings.cacheLimitMb} ${s.unitMb}',
-                        style: theme.textTheme.bodyMedium,
-                        textAlign: TextAlign.right,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.cleaning_services_outlined),
-            title: Text(s.clearCache),
-            subtitle: Text(s.clearCacheDesc),
-            trailing: FutureBuilder<int>(
-              future: _cacheSize(),
-              builder: (context, snapshot) => Text(
-                snapshot.data == null
-                    ? ''
-                    : '${(snapshot.data! / (1024 * 1024)).round()} ${s.unitMb}',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.outline,
+          _SectionCard(
+            children: [
+              // Лимит кеша: mono-значение справа от заголовка, слайдер
+              // на всю ширину ниже (макет), не в подзаголовке.
+              _SliderRow(
+                icon: Icons.storage_outlined,
+                title: s.cacheLimit,
+                subtitle: s.cacheLimitDesc,
+                valueText: '${settings.cacheLimitMb} ${s.unitMb}',
+                value: settings.cacheLimitMb.toDouble(),
+                min: 128,
+                max: 2048,
+                divisions: 15,
+                label: '${settings.cacheLimitMb} ${s.unitMb}',
+                onChanged: (v) => controller.setCacheLimitMb(v.round()),
+              ),
+              _ActionRow(
+                icon: Icons.cleaning_services_outlined,
+                title: s.clearCache,
+                subtitle: s.clearCacheDesc,
+                onTap: () => _confirmClearCache(context, s),
+                trailing: FutureBuilder<int>(
+                  future: _cacheSize(),
+                  builder: (context, snapshot) => _MonoBadge(
+                    snapshot.data == null
+                        ? '…'
+                        : '${(snapshot.data! / (1024 * 1024)).round()} ${s.unitMb}',
+                  ),
                 ),
               ),
-            ),
-            onTap: () async {
-              // Волна 2 (аудит): необратимое действие — с подтверждением.
-              // Messenger захватывается до async-разрыва (use_build_context).
-              final messenger = ScaffoldMessenger.of(context);
-              final confirmed = await showDialog<bool>(
-                context: context,
-                builder: (dialogContext) => AlertDialog(
-                  icon: const Icon(Icons.cleaning_services_outlined),
-                  title: Text(s.clearCacheConfirmTitle),
-                  content: Text(s.clearCacheConfirmBody),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.of(dialogContext).pop(false),
-                      child: Text(s.cancel),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.of(dialogContext).pop(true),
-                      child: Text(s.ok),
-                    ),
-                  ],
+              // v0.1.16 (волна 1 аудита): честный ответ «куда попадает файл».
+              _ActionRow(
+                icon: Icons.folder_open_outlined,
+                title: s.saveLocationTitle,
+                subtitle: settings.downloadTreeUri?.isNotEmpty == true
+                    ? s.saveLocationTree
+                    : s.saveLocationApp,
+                onTap: () => _showSaveLocationSheet(context, ref, s),
+              ),
+            ],
+          ),
+          // Макет: единая секция библиотеки и диагностики.
+          _SectionHeader(s.sectionLibraryDiagnostics),
+          _SectionCard(
+            children: [
+              // R-24: перенос библиотеки между устройствами (системный
+              // выбор файлов). Источники — секрет доступа: содержимое
+              // файла то же, что и локальный JSON.
+              _ActionRow(
+                icon: Icons.upload_outlined,
+                title: s.exportLibrary,
+                subtitle: s.exportLibraryDesc,
+                onTap: () => _exportLibrary(context),
+              ),
+              _ActionRow(
+                icon: Icons.download_outlined,
+                title: s.importLibrary,
+                subtitle: s.importLibraryDesc,
+                onTap: () => _importLibrary(context),
+              ),
+              _ActionRow(
+                icon: Icons.receipt_long_outlined,
+                title: s.logTitle,
+                subtitle: s.logDesc,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (context) => const LogScreen(),
+                  ),
                 ),
-              );
-              if (confirmed != true) return;
-              await _clearCache();
-              if (!mounted) return;
-              messenger.showSnackBar(SnackBar(content: Text(s.cacheCleared)));
-              setState(() {});
-            },
-          ),
-          // v0.1.16 (волна 1 аудита): честный ответ «куда попадает файл».
-          ListTile(
-            leading: const Icon(Icons.folder_copy_outlined),
-            title: Text(s.saveLocationTitle),
-            subtitle: Text(
-              settings.downloadTreeUri?.isNotEmpty == true
-                  ? s.saveLocationTree
-                  : s.saveLocationApp,
-            ),
-            onTap: () => _showSaveLocationSheet(context, ref, s),
-          ),
-          // R-24: перенос библиотеки между устройствами (системный выбор
-          // файлов). Источники — секрет доступа: содержимое файла то же,
-          // что и локальный JSON, и не покидает устройство пользователя,
-          // кроме как в выбранный им файл.
-          _SectionHeader(s.libraryTitle),
-          ListTile(
-            leading: const Icon(Icons.ios_share_outlined),
-            title: Text(s.exportLibrary),
-            subtitle: Text(s.exportLibraryDesc),
-            onTap: () => _exportLibrary(context),
-          ),
-          ListTile(
-            leading: const Icon(Icons.save_alt_outlined),
-            title: Text(s.importLibrary),
-            subtitle: Text(s.importLibraryDesc),
-            onTap: () => _importLibrary(context),
-          ),
-          _SectionHeader(s.sectionDiagnostics),
-          ListTile(
-            leading: const Icon(Icons.receipt_long_outlined),
-            title: Text(s.logTitle),
-            subtitle: Text(s.logDesc),
-            trailing: ListenableBuilder(
-              listenable: LogService.I,
-              builder: (context, _) => Text(
-                '${LogService.I.entries.length}',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.outline,
+                trailing: ListenableBuilder(
+                  listenable: LogService.I,
+                  builder: (context, _) => Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _MonoBadge('${LogService.I.entries.length}', round: true),
+                      _chevron(theme),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (context) => const LogScreen()),
-            ),
+            ],
           ),
           _SectionHeader(s.sectionAbout),
-          SwitchListTile(
-            secondary: const Icon(Icons.system_update_outlined),
-            // Не дублируем название кнопки «Проверить обновления» ниже.
-            title: Text(s.autoUpdateTitle),
-            subtitle: Text(s.updatesDesc),
-            value: settings.autoUpdateCheck,
-            onChanged: (v) => controller.setAutoUpdateCheck(v),
-          ),
-          ListTile(
-            leading: const Icon(Icons.info_outline),
-            title: Text(s.versionLabel),
-            subtitle: FutureBuilder<String>(
-              future: DazedPlatform.installedVersionName(),
-              builder: (context, snapshot) => Text(snapshot.data ?? '…'),
-            ),
-            trailing: TextButton(
-              onPressed: () => _checkUpdates(context),
-              child: Text(s.checkUpdates),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.privacy_tip_outlined),
-            title: Text(s.licensesLabel),
-            // Версия фактическая, а не зашитая константой.
-            onTap: () async {
-              final version = await DazedPlatform.installedVersionName();
-              if (!context.mounted) return;
-              showLicensePage(
-                context: context,
-                applicationName: s.appName,
-                applicationVersion: version,
-              );
-            },
+          _SectionCard(
+            children: [
+              _SwitchRow(
+                icon: Icons.system_update_outlined,
+                title: s.autoUpdateTitle,
+                subtitle: s.updatesDesc,
+                value: settings.autoUpdateCheck,
+                onChanged: controller.setAutoUpdateCheck,
+              ),
+              _ActionRow(
+                icon: Icons.info_outline,
+                title: s.versionLabel,
+                subtitle: null,
+                onTap: () => _checkUpdates(context),
+                subtitleFuture: DazedPlatform.installedVersionName(),
+                trailing: FilledButton.tonal(
+                  onPressed: () => _checkUpdates(context),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: Ds.s16),
+                  ),
+                  child: Text(s.checkUpdates),
+                ),
+              ),
+              _ActionRow(
+                icon: Icons.verified_user_outlined,
+                title: s.licensesLabel,
+                subtitle: null,
+                // Версия фактическая, а не зашитая константой.
+                onTap: () async {
+                  final version = await DazedPlatform.installedVersionName();
+                  if (!context.mounted) return;
+                  showLicensePage(
+                    context: context,
+                    applicationName: s.appName,
+                    applicationVersion: version,
+                  );
+                },
+              ),
+            ],
           ),
           Padding(
-            padding: const EdgeInsets.all(Ds.s16),
+            padding: const EdgeInsets.fromLTRB(Ds.s4, Ds.s8, Ds.s4, 0),
             child: Text(
               s.privacyNote,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.outline,
+                color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
           ),
@@ -368,6 +312,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
+  Widget _chevron(ThemeData theme) => Icon(
+    Icons.chevron_right_outlined,
+    size: 20,
+    color: theme.colorScheme.onSurfaceVariant,
+  );
+
   Future<int> _cacheSize() async {
     try {
       final cache = await ref.read(previewCacheProvider.future);
@@ -375,6 +325,35 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     } catch (_) {
       return 0;
     }
+  }
+
+  /// Волна 2 (аудит): необратимая очистка кеша — с подтверждением.
+  Future<void> _confirmClearCache(BuildContext context, Strings s) async {
+    // Messenger захватывается до async-разрыва (use_build_context).
+    final messenger = ScaffoldMessenger.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        icon: const Icon(Icons.cleaning_services_outlined),
+        title: Text(s.clearCacheConfirmTitle),
+        content: Text(s.clearCacheConfirmBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(s.ok),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _clearCache();
+    if (!mounted) return;
+    messenger.showSnackBar(SnackBar(content: Text(s.cacheCleared)));
+    setState(() {});
   }
 
   /// v0.1.16: выбор места сохранения (SAF) или возврат в папку приложения.
@@ -487,7 +466,41 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 }
 
-/// Разделитель секций.
+/// Секция макета: карточка rounded-md 16 на surface-container,
+/// между блоками — hairline-разделители outline-variant/30.
+class _SectionCard extends StatelessWidget {
+  const _SectionCard({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final divider = Divider(
+      height: 1,
+      thickness: 1,
+      color: Theme.of(
+        context,
+      ).colorScheme.outlineVariant.withValues(alpha: 0.3),
+    );
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(Ds.r16),
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) divider,
+            children[i],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Заголовок секции (макет: label-md цветом primary).
 class _SectionHeader extends StatelessWidget {
   const _SectionHeader(this.title);
 
@@ -496,11 +509,303 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+      padding: const EdgeInsets.fromLTRB(Ds.s4, Ds.s16, Ds.s4, Ds.s8),
       child: Text(
         title,
-        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
           color: Theme.of(context).colorScheme.primary,
+        ),
+      ),
+    );
+  }
+}
+
+/// Строка «иконка + заголовок (+ подпись)» — база всех блоков.
+class _RowBase extends StatelessWidget {
+  const _RowBase({
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.subtitleFuture,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Future<String>? subtitleFuture;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 22, color: theme.colorScheme.onSurfaceVariant),
+        const SizedBox(width: Ds.s12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: theme.textTheme.titleSmall),
+              if (subtitle != null)
+                Text(
+                  subtitle!,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              if (subtitleFuture != null)
+                FutureBuilder<String>(
+                  future: subtitleFuture,
+                  builder: (context, snapshot) => Text(
+                    snapshot.data ?? '…',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontFamily: Ds.fontMono,
+                      fontSize: Ds.monoFontSize,
+                      color: theme.colorScheme.onSurfaceVariant,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Блок «сегменты»: заголовок над стадион-группой (макет), чтобы группа
+/// не сжимала заголовок на узких экранах.
+class _SegmentRow<T> extends StatelessWidget {
+  const _SegmentRow({
+    required this.icon,
+    required this.title,
+    required this.segments,
+    required this.selected,
+    required this.onChanged,
+    this.subtitle,
+    this.minHeight = 40,
+  });
+
+  final IconData icon;
+  final String title;
+  final List<DazedSegment<T>> segments;
+  final T? selected;
+  final ValueChanged<T>? onChanged;
+  final String? subtitle;
+  final double minHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(Ds.s16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _RowBase(icon: icon, title: title, subtitle: subtitle),
+          const SizedBox(height: Ds.s12),
+          DazedSegmented<T>(
+            segments: segments,
+            selected: selected,
+            onChanged: onChanged,
+            minHeight: minHeight,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Строка с переключателем (макет: иконка, текст, DazedSwitch).
+class _SwitchRow extends StatelessWidget {
+  const _SwitchRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return MergeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.all(Ds.s16),
+        child: Row(
+          children: [
+            Expanded(
+              child: _RowBase(icon: icon, title: title, subtitle: subtitle),
+            ),
+            const SizedBox(width: Ds.s12),
+            DazedSwitch(value: value, onChanged: onChanged),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Блок слайдера (макет: заголовок + mono-значение справа, слайдер ниже).
+class _SliderRow extends StatelessWidget {
+  const _SliderRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.valueText,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.divisions,
+    required this.label,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final String valueText;
+  final double value;
+  final double min;
+  final double max;
+  final int divisions;
+  final String label;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.all(Ds.s16),
+      child: Column(
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _RowBase(icon: icon, title: title, subtitle: subtitle),
+              ),
+              const SizedBox(width: Ds.s12),
+              Text(
+                valueText,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontFamily: Ds.fontMono,
+                  fontSize: Ds.monoFontSize,
+                  color: theme.colorScheme.primary,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: Ds.s8),
+          SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 6,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 10),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 18),
+              activeTrackColor: theme.colorScheme.primary,
+              inactiveTrackColor: theme.colorScheme.surfaceContainerHighest,
+              thumbColor: theme.colorScheme.primary,
+              overlayColor: theme.colorScheme.primary.withValues(alpha: 0.2),
+            ),
+            child: Slider(
+              min: min,
+              max: max,
+              divisions: divisions,
+              label: label,
+              value: value,
+              onChanged: onChanged,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Строка-действие (макет: иконка + текст + бейдж/шеврон, тап по всей
+/// строке; сплит-хитзона — трейлинг-виджет обрабатывает свои тапы сам).
+class _ActionRow extends StatelessWidget {
+  const _ActionRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.trailing,
+    this.subtitleFuture,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final VoidCallback? onTap;
+  final Widget? trailing;
+  final Future<String>? subtitleFuture;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(Ds.s16),
+        child: Row(
+          children: [
+            Expanded(
+              child: _RowBase(
+                icon: icon,
+                title: title,
+                subtitle: subtitle,
+                subtitleFuture: subtitleFuture,
+              ),
+            ),
+            if (trailing != null) ...[
+              const SizedBox(width: Ds.s12),
+              trailing!,
+            ] else
+              Icon(
+                Icons.chevron_right_outlined,
+                size: 20,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Mono-бейдж (макет: пилюля на surface-container-highest — размер кеша,
+/// счётчик журнала; табличные цифры для ровного столбца значений).
+class _MonoBadge extends StatelessWidget {
+  const _MonoBadge(this.text, {this.round = false});
+
+  final String text;
+
+  /// true — стадион (счётчики), false — rounded-sm 8 (значения с единицами).
+  final bool round;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: Ds.s8, vertical: 2),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(round ? Ds.minTouchTarget : Ds.r8),
+      ),
+      child: Text(
+        text,
+        style: theme.textTheme.bodySmall?.copyWith(
+          fontFamily: Ds.fontMono,
+          fontSize: Ds.monoFontSize,
+          color: theme.colorScheme.onSurfaceVariant,
+          fontFeatures: [FontFeature.tabularFigures()],
         ),
       ),
     );

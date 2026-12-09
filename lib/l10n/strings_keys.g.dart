@@ -159,6 +159,10 @@ mixin StringsKeysMixin {
   String get playerPause => get('playerPause');
   String get playerFullscreen => get('playerFullscreen');
   String get playerSpeed => get('playerSpeed');
+  String get playerPip => get('playerPip');
+  String get playerMute => get('playerMute');
+  String get playerUnmute => get('playerUnmute');
+  String get playerMore => get('playerMore');
   String get playerSeekBack10 => get('playerSeekBack10');
   String get playerSeekForward10 => get('playerSeekForward10');
   String get playerResume => get('playerResume');
@@ -167,6 +171,7 @@ mixin StringsKeysMixin {
   String get settingsTitle => get('settingsTitle');
   String get sectionAppearance => get('sectionAppearance');
   String get themeLabel => get('themeLabel');
+  String get themeAuto => get('themeAuto');
   String get themeSystem => get('themeSystem');
   String get themeLight => get('themeLight');
   String get themeDark => get('themeDark');
@@ -205,6 +210,7 @@ mixin StringsKeysMixin {
   String get diagCopied => get('diagCopied');
   String get diagTlsHint => get('diagTlsHint');
   String get sectionDiagnostics => get('sectionDiagnostics');
+  String get sectionLibraryDiagnostics => get('sectionLibraryDiagnostics');
   String get logTitle => get('logTitle');
   String get logDesc => get('logDesc');
   String get logEntryCount => get('logEntryCount');
@@ -269,6 +275,7 @@ mixin StringsKeysMixin {
   String get dohLabel => get('dohLabel');
   String get dohDesc => get('dohDesc');
   String get dohOff => get('dohOff');
+  String get dohOffShort => get('dohOffShort');
   String get dohCloudflare => get('dohCloudflare');
   String get dohGoogle => get('dohGoogle');
   String get dohCustom => get('dohCustom');

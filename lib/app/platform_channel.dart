@@ -165,6 +165,17 @@ class DazedPlatform {
     }
   }
 
+  /// v0.1.22: переход в picture-in-picture (макет CloudBox — кнопка PiP
+  /// в доке плеера). На Android < 8 или при отказе системы — no-op:
+  /// пользователь остаётся в плеере.
+  static Future<void> enterPictureInPicture() async {
+    try {
+      await _channel.invokeMethod<void>('enterPip');
+    } on PlatformException {
+      // PiP недоступен — не критично.
+    }
+  }
+
   /// Открывает системный диалог «Сохранить в…» (ACTION_CREATE_DOCUMENT) и
   /// копирует файл в выбранное место. Возвращает true при успехе.
   static Future<bool> exportFile(

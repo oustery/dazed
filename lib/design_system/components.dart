@@ -526,3 +526,159 @@ class NetBanner extends StatelessWidget {
     );
   }
 }
+
+/// Переключатель по спеке CloudBox: 52×32; выключен — трек
+/// surface-container-highest с контуром outline и серым пальцем 16,
+/// включён — трек primary и палец 24 onPrimary с галочкой.
+/// Прежде на настройках стоял системный SwitchListTile — визуально
+/// он не совпадал с макетом (нет галочки на пальце, другие размеры).
+class DazedSwitch extends StatelessWidget {
+  const DazedSwitch({super.key, required this.value, this.onChanged});
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      checked: value,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(Ds.minTouchTarget),
+        onTap: onChanged == null ? null : () => onChanged!(!value),
+        child: AnimatedContainer(
+          duration: Ds.animFast,
+          width: 52,
+          height: 32,
+          decoration: BoxDecoration(
+            color: value ? scheme.primary : scheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(Ds.minTouchTarget),
+            border: Border.all(
+              color: value ? scheme.primary : scheme.outline,
+              width: 1,
+            ),
+          ),
+          child: AnimatedAlign(
+            duration: Ds.animFast,
+            curve: Ds.emphasized,
+            alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+            child: AnimatedContainer(
+              duration: Ds.animFast,
+              width: value ? 24 : 16,
+              height: value ? 24 : 16,
+              margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              decoration: BoxDecoration(
+                color: value ? scheme.onPrimary : scheme.outline,
+                shape: BoxShape.circle,
+              ),
+              child: value
+                  ? Icon(Icons.check, size: 14, color: scheme.primary)
+                  : null,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Один сегмент группы [DazedSegmented].
+class DazedSegment<T> {
+  const DazedSegment(this.value, this.label, {this.icon});
+
+  final T value;
+  final String label;
+  final IconData? icon;
+}
+
+/// Сегментная группа по макету CloudBox: цельный стадион с контуром
+/// outline-variant, выбранный сегмент — secondary-container с галочкой,
+/// между сегментами — вертикальные hairline-разделители. Прежде был
+/// системный SegmentedButton: другой цвет выбранного и высота 40+.
+class DazedSegmented<T> extends StatelessWidget {
+  const DazedSegmented({
+    super.key,
+    required this.segments,
+    required this.selected,
+    required this.onChanged,
+    this.minHeight = 40,
+  });
+
+  final List<DazedSegment<T>> segments;
+  final T? selected;
+  final ValueChanged<T>? onChanged;
+  final double minHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(Ds.minTouchTarget),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        children: [
+          for (var i = 0; i < segments.length; i++) ...[
+            if (i > 0)
+              Container(
+                width: 1,
+                height: minHeight,
+                color: scheme.outlineVariant,
+              ),
+            Expanded(child: _segment(context, segments[i])),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _segment(BuildContext context, DazedSegment<T> segment) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isSelected = segment.value == selected;
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      child: InkWell(
+        onTap: onChanged == null ? null : () => onChanged!(segment.value),
+        child: Container(
+          height: minHeight,
+          padding: const EdgeInsets.symmetric(horizontal: Ds.s8),
+          color: isSelected ? scheme.secondaryContainer : null,
+          alignment: Alignment.center,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (isSelected) ...[
+                Icon(
+                  Icons.check_outlined,
+                  size: 16,
+                  color: scheme.onSecondaryContainer,
+                ),
+                const SizedBox(width: Ds.s4),
+              ] else if (segment.icon != null) ...[
+                Icon(segment.icon, size: 16, color: scheme.onSurfaceVariant),
+                const SizedBox(width: Ds.s4),
+              ],
+              Flexible(
+                child: Text(
+                  segment.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: isSelected
+                        ? scheme.onSecondaryContainer
+                        : scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

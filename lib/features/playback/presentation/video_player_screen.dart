@@ -10,7 +10,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../../app/platform_channel.dart';
 import '../../../core/errors/app_error.dart';
+import '../../../core/util/file_size.dart';
 import '../../../design_system/dazed_tokens.dart';
 import '../../../design_system/frosted_glass.dart';
 import '../../../design_system/tokens.dart';
@@ -62,6 +64,8 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
   String? _errorCode;
   bool _showChrome = true;
   double _speed = 1.0;
+  bool _muted = false;
+  String? _providerName;
   Timer? _positionSaveTimer;
   Timer? _chromeTimer;
   Timer? _resumeTimer;
@@ -108,6 +112,12 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
       final target = registry.guard.detect(source.url);
       if (target == null) throw const InvalidLinkError('source-url');
       final provider = registry.providerFor(target);
+      // Подзаголовок в верхней панели (макет CloudBox): провайдер · размер.
+      final strings = ref.read(stringsProvider);
+      _providerName = switch (source.provider) {
+        ProviderId.yandexDisk => strings.providerYandex,
+        ProviderId.mailCloud => strings.providerMail,
+      };
       final link = await provider.resolve(target);
 
       // URL по требованию; при истечении — повторное разрешение.
@@ -238,6 +248,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(stringsProvider);
+    final initialized = _controller?.value.isInitialized ?? false;
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -253,17 +264,41 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
           ),
           // Аудит 6.7: DoubleTap-зоны ±10 с — левая/правая трети кадра,
           // каждая озвучена (Semantics-кнопка без дубля фокуса).
-          if (_controller?.value.isInitialized ?? false) ...[
+          if (initialized) ...[
             _seekZone(s, forward: false),
             _seekZone(s, forward: true),
           ],
-          Positioned(left: 8, right: 8, top: 0, child: _topBar(s)),
-          if (_controller?.value.isInitialized ?? false)
+          // Хром по макету CloudBox: скрим + бар сверху, транспорт в
+          // центре, плавающий док снизу. Тап по прозрачным зонам хрома
+          // проходит к кадру — скрывается только по тапу/таймеру.
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            child: GlassReveal(
+              visible: _showChrome,
+              alignment: Alignment.topCenter,
+              child: _topChrome(s),
+            ),
+          ),
+          if (initialized)
+            Positioned.fill(
+              child: GlassReveal(
+                visible: _showChrome,
+                alignment: Alignment.center,
+                child: Center(child: _transportControls(s)),
+              ),
+            ),
+          if (initialized)
             Positioned(
-              left: 8,
-              right: 8,
+              left: 0,
+              right: 0,
               bottom: 0,
-              child: _controlsOverlay(s),
+              child: GlassReveal(
+                visible: _showChrome,
+                alignment: Alignment.bottomCenter,
+                child: _bottomChrome(s),
+              ),
             ),
           if (_resumeHint != null) _resumeIndicator(s),
         ],
@@ -290,83 +325,399 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
     );
   }
 
-  Widget _topBar(Strings s) {
-    final value = _controller?.value;
+  /// Верхний хром (макет CloudBox): градиентный скрим 140 dp + бар
+  /// «назад · название и провайдер · размер · скачать · ещё».
+  Widget _topChrome(Strings s) {
     final scheme = Theme.of(context).colorScheme;
-    // Аудит 6.7: крупные зоны касания — 56 dp.
-    final buttonStyle = IconButton.styleFrom(
-      minimumSize: const Size(56, 56),
-      foregroundColor: scheme.onSurface,
-    );
+    final subtitle = _subtitle(s);
     return SafeArea(
       bottom: false,
-      child: Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: GlassReveal(
-          visible: _showChrome,
-          alignment: Alignment.topCenter,
-          child: FrostedGlass(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-            child: Row(
-              children: [
-                IconButton(
-                  style: buttonStyle,
-                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                  icon: const Icon(Icons.arrow_back_outlined),
-                  onPressed: () => Navigator.of(context).maybePop(),
-                ),
-                Expanded(
-                  child: Text(
-                    _item?.name ?? '',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: scheme.onSurface),
+      child: SizedBox(
+        height: 140,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: 0.9),
+                      Colors.black.withValues(alpha: 0.5),
+                      Colors.transparent,
+                    ],
                   ),
                 ),
-                // Аудит 6.7: выбор скорости — PopupMenu 0.5–2×.
-                PopupMenuButton<double>(
-                  style: buttonStyle,
-                  tooltip: s.speedOf,
-                  icon: const Icon(Icons.speed_outlined),
-                  initialValue: _speed,
-                  onSelected: (speed) {
-                    setState(() => _speed = speed);
-                    _controller?.setPlaybackSpeed(speed);
-                    _armChromeTimer();
-                  },
-                  itemBuilder: (context) => [
-                    for (final speed in playerSpeeds)
-                      PopupMenuItem(
-                        value: speed,
-                        child: Text('${s.playerSpeed}: ${speed}x'),
-                      ),
-                  ],
-                ),
-                IconButton(
-                  style: buttonStyle,
-                  tooltip: s.playerFullscreen,
-                  icon: const Icon(Icons.fullscreen_outlined),
-                  onPressed: _enterFullscreen,
-                ),
-                // Индикатор скорости и позиция сохранения — рядом с
-                // названием не загромождают панель.
-                if (value?.isInitialized ?? false)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: Text(
-                      '${_fmt(value!.position)} / ${_fmt(value.duration)}',
-                      style: TextStyle(
-                        color: scheme.onSurfaceVariant,
-                        fontSize: 12,
-                      ),
+              ),
+            ),
+            Positioned(
+              left: 4,
+              right: 4,
+              top: 4,
+              child: Row(
+                children: [
+                  IconButton(
+                    tooltip: MaterialLocalizations.of(
+                      context,
+                    ).backButtonTooltip,
+                    icon: const Icon(Icons.arrow_back_outlined),
+                    color: scheme.onSurface,
+                    onPressed: () => Navigator.of(context).maybePop(),
+                  ),
+                  const SizedBox(width: Ds.s4),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _item?.name ?? '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(color: scheme.onSurface),
+                        ),
+                        if (subtitle != null)
+                          Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                          ),
+                      ],
                     ),
                   ),
-              ],
+                  const SizedBox(width: Ds.s4),
+                  IconButton(
+                    tooltip: s.downloadFile,
+                    icon: const Icon(Icons.download_outlined),
+                    color: scheme.onSurface,
+                    onPressed: _download,
+                  ),
+                  // Тонкий выбор скорости (0.5–2×) — в меню «ещё»;
+                  // быстрое переключение — пилюля в доке.
+                  PopupMenuButton<double>(
+                    tooltip: s.playerMore,
+                    icon: const Icon(Icons.more_vert_outlined),
+                    color: scheme.onSurface,
+                    initialValue: _speed,
+                    onSelected: (speed) {
+                      setState(() => _speed = speed);
+                      _controller?.setPlaybackSpeed(speed);
+                      _armChromeTimer();
+                    },
+                    itemBuilder: (context) => [
+                      for (final speed in playerSpeeds)
+                        PopupMenuItem(
+                          value: speed,
+                          child: Text('${s.playerSpeed}: ${speed}x'),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
+  }
+
+  /// Центральный транспорт (макет): ±10 с в кругах 48 на
+  /// surface-container-high/80 и play/pause 64 на primary.
+  Widget _transportControls(Strings s) {
+    final scheme = Theme.of(context).colorScheme;
+    final value = _controller?.value;
+    final playing = value?.isPlaying ?? false;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _circleButton(
+          size: 48,
+          tooltip: s.playerSeekBack10,
+          icon: Icons.replay_10,
+          onPressed: () => _seekBy(-10),
+        ),
+        const SizedBox(width: Ds.s24),
+        Semantics(
+          button: true,
+          label: playing ? s.playerPause : s.playerPlay,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () {
+              if (playing) {
+                _controller?.pause();
+              } else {
+                _controller?.play();
+              }
+              _armChromeTimer();
+            },
+            child: Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: scheme.primary,
+                shape: BoxShape.circle,
+              ),
+              child: AnimatedSwitcher(
+                duration: Ds.animFast,
+                child: Icon(
+                  playing ? Icons.pause : Icons.play_arrow,
+                  key: ValueKey(playing),
+                  size: 32,
+                  color: scheme.onPrimary,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: Ds.s24),
+        _circleButton(
+          size: 48,
+          tooltip: s.playerSeekForward10,
+          icon: Icons.forward_10,
+          onPressed: () => _seekBy(10),
+        ),
+      ],
+    );
+  }
+
+  Widget _circleButton({
+    required double size,
+    required String tooltip,
+    required IconData icon,
+    required VoidCallback onPressed,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onPressed,
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHigh.withValues(alpha: 0.8),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, size: 24, color: scheme.onSurface),
+        ),
+      ),
+    );
+  }
+
+  /// Нижний хром (макет): градиентный скрим + плавающий док — слайдер,
+  /// mono-время, пилюля скорости, mute / PiP / полный экран.
+  Widget _bottomChrome(Strings s) {
+    final controller = _controller;
+    if (controller == null) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    final value = controller.value;
+    final mono = Theme.of(context).textTheme.bodySmall?.copyWith(
+      fontFamily: Ds.fontMono,
+      fontSize: Ds.monoFontSize,
+      letterSpacing: 0,
+      fontFeatures: [FontFeature.tabularFigures()],
+    );
+    return SafeArea(
+      top: false,
+      child: SizedBox(
+        height: 240,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.bottomCenter,
+                    end: Alignment.topCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: 0.95),
+                      Colors.black.withValues(alpha: 0.6),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 16,
+              child: Container(
+                padding: const EdgeInsets.all(Ds.s16),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainer.withValues(alpha: 0.95),
+                  borderRadius: BorderRadius.circular(Ds.r24),
+                  border: Border.all(
+                    color: scheme.outlineVariant.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        trackHeight: 4,
+                        thumbShape: const RoundSliderThumbShape(
+                          enabledThumbRadius: 8,
+                        ),
+                        overlayShape: const RoundSliderOverlayShape(
+                          overlayRadius: 16,
+                        ),
+                        activeTrackColor: scheme.primary,
+                        inactiveTrackColor: scheme.surfaceContainerHighest,
+                        thumbColor: scheme.primary,
+                        overlayColor: scheme.primary.withValues(alpha: 0.2),
+                      ),
+                      child: Slider(
+                        value: value.position.inMilliseconds
+                            .clamp(0, value.duration.inMilliseconds)
+                            .toDouble(),
+                        max:
+                            value.duration.inMilliseconds.toDouble().clamp(
+                                  1,
+                                  double.infinity,
+                                )
+                                as double,
+                        onChanged: (ms) {
+                          controller.seekTo(Duration(milliseconds: ms.round()));
+                        },
+                        onChangeEnd: (_) => _armChromeTimer(),
+                      ),
+                    ),
+                    const SizedBox(height: Ds.s4),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          _fmt(value.position),
+                          style: mono?.copyWith(color: scheme.onSurface),
+                        ),
+                        Text(
+                          _fmt(value.duration),
+                          style: mono?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: Ds.s8),
+                    Row(
+                      children: [
+                        // Быстрая скорость: цикл по списку (макет —
+                        // пилюля secondary-container с иконкой speed).
+                        InkWell(
+                          borderRadius: BorderRadius.circular(
+                            Ds.minTouchTarget,
+                          ),
+                          onTap: _cycleSpeed,
+                          child: Container(
+                            height: 36,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: Ds.s12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.secondaryContainer,
+                              borderRadius: BorderRadius.circular(
+                                Ds.minTouchTarget,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.speed_outlined,
+                                  size: 18,
+                                  color: scheme.onSecondaryContainer,
+                                ),
+                                const SizedBox(width: Ds.s4),
+                                Text(
+                                  '${_speed}x',
+                                  style: Theme.of(context).textTheme.labelMedium
+                                      ?.copyWith(
+                                        color: scheme.onSecondaryContainer,
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          tooltip: _muted ? s.playerUnmute : s.playerMute,
+                          icon: Icon(
+                            _muted
+                                ? Icons.volume_off_outlined
+                                : Icons.volume_up_outlined,
+                          ),
+                          color: scheme.onSurfaceVariant,
+                          onPressed: () {
+                            setState(() => _muted = !_muted);
+                            controller.setVolume(_muted ? 0 : 1);
+                            _armChromeTimer();
+                          },
+                        ),
+                        IconButton(
+                          tooltip: s.playerPip,
+                          icon: const Icon(
+                            Icons.picture_in_picture_alt_outlined,
+                          ),
+                          color: scheme.onSurfaceVariant,
+                          onPressed: DazedPlatform.enterPictureInPicture,
+                        ),
+                        IconButton(
+                          tooltip: s.playerFullscreen,
+                          icon: const Icon(Icons.fullscreen_outlined),
+                          color: scheme.onSurfaceVariant,
+                          onPressed: _enterFullscreen,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Цикл скорости по списку 0.5 → 2.0 → 0.5 (макет: пилюля-переключатель).
+  void _cycleSpeed() {
+    final index = playerSpeeds.indexOf(_speed);
+    final next = playerSpeeds[(index + 1) % playerSpeeds.length];
+    setState(() => _speed = next);
+    _controller?.setPlaybackSpeed(next);
+    _armChromeTimer();
+  }
+
+  /// Подзаголовок верхней панели: «провайдер · размер».
+  String? _subtitle(Strings s) {
+    final parts = <String>[];
+    final provider = _providerName;
+    if (provider != null && provider.isNotEmpty) parts.add(provider);
+    final size = _item?.size;
+    if (size != null && size > 0) {
+      final format = FileSizeFormat(
+        kb: s.unitKb,
+        mb: s.unitMb,
+        gb: s.unitGb,
+        bytes: s.unitBytes,
+        tb: s.unitTb,
+      );
+      parts.add(format.format(size));
+    }
+    return parts.isEmpty ? null : parts.join(' · ');
   }
 
   Widget _buildBody(Strings s) {
@@ -425,94 +776,6 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
         ? size.aspectRatio
         : 16.0 / 9.0;
     return AspectRatio(aspectRatio: ratio, child: VideoPlayer(controller));
-  }
-
-  Widget _controlsOverlay(Strings s) {
-    final controller = _controller;
-    if (controller == null) return const SizedBox.shrink();
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: GlassReveal(
-          visible: _showChrome,
-          alignment: Alignment.bottomCenter,
-          child: FrostedGlass(
-            padding: const EdgeInsets.all(Ds.s12),
-            child: _buildControls(controller, s),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildControls(VideoPlayerController controller, Strings s) {
-    final value = controller.value;
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          children: [
-            IconButton(
-              // Аудит 6.7: крупные кнопки — 56 dp.
-              style: IconButton.styleFrom(
-                minimumSize: const Size(56, 56),
-                foregroundColor: scheme.onSurface,
-              ),
-              tooltip: value.isPlaying ? s.playerPause : s.playerPlay,
-              icon: AnimatedSwitcher(
-                duration: Ds.animFast,
-                child: Icon(
-                  value.isPlaying
-                      ? Icons.pause_circle_outline
-                      : Icons.play_circle_outline,
-                  key: ValueKey(value.isPlaying),
-                  size: 40,
-                ),
-              ),
-              onPressed: () {
-                if (value.isPlaying) {
-                  controller.pause();
-                } else {
-                  controller.play();
-                }
-                _armChromeTimer();
-              },
-            ),
-            const SizedBox(width: Ds.s8),
-            Expanded(
-              child: Slider(
-                value: value.position.inMilliseconds
-                    .clamp(0, value.duration.inMilliseconds)
-                    .toDouble(),
-                max:
-                    value.duration.inMilliseconds.toDouble().clamp(
-                          1,
-                          double.infinity,
-                        )
-                        as double,
-                onChanged: (ms) {
-                  controller.seekTo(Duration(milliseconds: ms.round()));
-                },
-                onChangeEnd: (_) => _armChromeTimer(),
-              ),
-            ),
-            const SizedBox(width: Ds.s8),
-            // Позиция и полная длительность — раньше показывалась только позиция.
-            Text(
-              '${_fmt(value.position)} / ${_fmt(value.duration)}',
-              style: TextStyle(color: scheme.onSurface, fontSize: 12),
-            ),
-          ],
-        ),
-        if (_speed != 1.0)
-          Text(
-            '${s.playerSpeed}: ${_speed}x',
-            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
-          ),
-      ],
-    );
   }
 
   /// Аудит 6.7: индикатор «Продолжаем с 12:34» — стеклянный чип,
