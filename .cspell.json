@@ -82,7 +82,8 @@
     "configureondemand",
     "libapp",
     "jvmargs",
-    "metaspace"
+    "metaspace",
+    "unmute"
   ],
   "ignorePaths": [
     "build/**",
