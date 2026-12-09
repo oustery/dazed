@@ -23,6 +23,34 @@ import '../../downloads/application/downloads_controller.dart';
 import '../../settings/application/settings_controller.dart';
 import '../../library/application/library_controller.dart';
 import '../application/folder_controller.dart';
+import '../../downloads/domain/download_task.dart';
+
+/// Постановка файлов в очередь (v0.1.16): одиночное скачивание,
+/// мультивыбор и «Скачать всё» используют один путь.
+Future<void> enqueueFiles(
+  BuildContext context,
+  WidgetRef ref,
+  String sourceId,
+  List<CloudItem> items,
+) async {
+  final library = ref.read(libraryControllerProvider).value;
+  final source = library?.sources.where((s) => s.id == sourceId).firstOrNull;
+  if (source == null) return;
+  final s = ref.read(stringsProvider);
+  final queued = await ref
+      .read(downloadsControllerProvider.notifier)
+      .addDownloadMany(source, items);
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(s.selQueued.replaceAll('{n}', '$queued')),
+      action: SnackBarAction(
+        label: s.snackbarOpen,
+        onPressed: () => context.push('/downloads'),
+      ),
+    ),
+  );
+}
 
 /// Экран «Папка»: название, breadcrumb, поиск в загруженном, сортировка,
 /// список/сетка, тип/размер/дата, пагинация, скелетон, повтор после ошибки.
@@ -59,77 +87,127 @@ class _FolderScreenState extends ConsumerState<FolderScreen> {
         title: folder.when(
           loading: () => const SizedBox.shrink(),
           error: (_, _) => Text(s.errorTitle),
-          data: (state) => Text(
-            state.breadcrumbs.last.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+          data: (state) => state.selection.isActive
+              ? Text(
+                  s.selTitle.replaceAll('{n}', '${state.selection.ids.length}'),
+                )
+              : Text(
+                  state.breadcrumbs.last.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
         ),
         actions: folder.maybeWhen(
-          data: (state) => [
-            IconButton(
-              tooltip: state.isGridView ? s.listTooltip : s.gridTooltip,
-              icon: Icon(
-                state.isGridView
-                    ? Icons.view_list_outlined
-                    : Icons.grid_view_outlined,
-              ),
-              onPressed: () => ref
-                  .read(folderControllerProvider(widget.sourceId).notifier)
-                  .toggleView(),
-            ),
-            PopupMenuButton<FolderSort>(
-              tooltip: s.sortMenu,
-              icon: const Icon(Icons.sort_outlined),
-              onSelected: (value) {
-                ref
-                    .read(folderControllerProvider(widget.sourceId).notifier)
-                    .setSort(value);
-              },
-              // Один пункт на поле: галочка у активного поля, значок
-              // показывает текущее направление; повторный выбор меняет
-              // направление (M3 pattern вместо шести безликих пунктов).
-              itemBuilder: (context) => [
-                for (final field in FolderSortField.values)
-                  PopupMenuItem<FolderSort>(
-                    value: state.sort.field == field
-                        ? FolderSort(
-                            field,
-                            state.sort.direction ==
-                                    FolderSortDirection.ascending
-                                ? FolderSortDirection.descending
-                                : FolderSortDirection.ascending,
-                          )
-                        : FolderSort(field, FolderSortDirection.ascending),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 24,
-                          child: state.sort.field == field
-                              ? Icon(
-                                  Icons.check_outlined,
-                                  size: 18,
-                                  color: Theme.of(context).colorScheme.primary,
-                                )
-                              : null,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(child: Text(_sortLabel(field, s))),
-                        if (state.sort.field == field)
-                          Icon(
-                            state.sort.direction ==
-                                    FolderSortDirection.ascending
-                                ? Icons.arrow_upward_outlined
-                                : Icons.arrow_downward_outlined,
-                            size: 18,
-                            color: Theme.of(context).colorScheme.outline,
-                          ),
-                      ],
-                    ),
+          data: (state) {
+            final notifier = ref.read(
+              folderControllerProvider(widget.sourceId).notifier,
+            );
+            // Режим мультивыбора (v0.1.16): выбрать все / скачать / выход.
+            if (state.selection.isActive) {
+              return [
+                IconButton(
+                  tooltip: s.selSelectAll,
+                  icon: const Icon(Icons.select_all_outlined),
+                  onPressed: notifier.selectAllFiles,
+                ),
+                IconButton(
+                  tooltip: s.selDownload.replaceAll(
+                    '{n}',
+                    '${state.selection.downloadableFrom(state.items).length}',
                   ),
-              ],
-            ),
-          ],
+                  icon: const Icon(Icons.download_outlined),
+                  onPressed: () async {
+                    final files = state.selection.downloadableFrom(state.items);
+                    await enqueueFiles(context, ref, widget.sourceId, files);
+                    notifier.exitSelection();
+                  },
+                ),
+                IconButton(
+                  tooltip: s.selExit,
+                  icon: const Icon(Icons.close_outlined),
+                  onPressed: notifier.exitSelection,
+                ),
+              ];
+            }
+            return [
+              // «Скачать всё»: файлы загруженной части папки (ключевой
+              // сценарий № 5 из аудита).
+              IconButton(
+                tooltip: s.downloadAllTooltip,
+                icon: const Icon(Icons.download_outlined),
+                onPressed: () => enqueueFiles(
+                  context,
+                  ref,
+                  widget.sourceId,
+                  state.items.where((i) => !i.isFolder).toList(),
+                ),
+              ),
+              IconButton(
+                tooltip: state.isGridView ? s.listTooltip : s.gridTooltip,
+                icon: Icon(
+                  state.isGridView
+                      ? Icons.view_list_outlined
+                      : Icons.grid_view_outlined,
+                ),
+                onPressed: () => ref
+                    .read(folderControllerProvider(widget.sourceId).notifier)
+                    .toggleView(),
+              ),
+              PopupMenuButton<FolderSort>(
+                tooltip: s.sortMenu,
+                icon: const Icon(Icons.sort_outlined),
+                onSelected: (value) {
+                  ref
+                      .read(folderControllerProvider(widget.sourceId).notifier)
+                      .setSort(value);
+                },
+                // Один пункт на поле: галочка у активного поля, значок
+                // показывает текущее направление; повторный выбор меняет
+                // направление (M3 pattern вместо шести безликих пунктов).
+                itemBuilder: (context) => [
+                  for (final field in FolderSortField.values)
+                    PopupMenuItem<FolderSort>(
+                      value: state.sort.field == field
+                          ? FolderSort(
+                              field,
+                              state.sort.direction ==
+                                      FolderSortDirection.ascending
+                                  ? FolderSortDirection.descending
+                                  : FolderSortDirection.ascending,
+                            )
+                          : FolderSort(field, FolderSortDirection.ascending),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 24,
+                            child: state.sort.field == field
+                                ? Icon(
+                                    Icons.check_outlined,
+                                    size: 18,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.primary,
+                                  )
+                                : null,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(child: Text(_sortLabel(field, s))),
+                          if (state.sort.field == field)
+                            Icon(
+                              state.sort.direction ==
+                                      FolderSortDirection.ascending
+                                  ? Icons.arrow_upward_outlined
+                                  : Icons.arrow_downward_outlined,
+                              size: 18,
+                              color: Theme.of(context).colorScheme.outline,
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ];
+          },
           orElse: () => <Widget>[],
         ),
       ),
@@ -476,7 +554,35 @@ class _ItemTile extends ConsumerWidget {
       fileName: item.name,
     );
 
+    // v0.1.16: состояние мультивыбора и бейдж «скачано» — из общего
+    // состояния очереди и состояния папки, без отдельных запросов.
+    final folderState = ref.watch(folderControllerProvider(sourceId)).value;
+    final selecting = folderState?.selection.isActive ?? false;
+    final selected =
+        folderState?.selection.ids.contains(item.identity) ?? false;
+    final downloaded =
+        !item.isFolder &&
+        (ref
+                .watch(downloadsControllerProvider)
+                .value
+                ?.tasks
+                .any(
+                  (t) =>
+                      t.sourceId == sourceId &&
+                      t.identity == item.identity &&
+                      t.status == DownloadStatus.completed,
+                ) ??
+            false);
+
     void open() {
+      // Тап в режиме выбора переключает выделение (M3 pattern).
+      if (selecting && !item.isFolder) {
+        HapticFeedback.selectionClick();
+        ref
+            .read(folderControllerProvider(sourceId).notifier)
+            .toggleSelect(item);
+        return;
+      }
       if (item.isFolder) {
         ref
             .read(folderControllerProvider(sourceId).notifier)
@@ -490,15 +596,19 @@ class _ItemTile extends ConsumerWidget {
         case MediaKind.video:
           context.push('/folder/$sourceId/video?item=$encoded');
         case MediaKind.audio || MediaKind.other:
-          _startDownload(context, ref);
+          enqueueFiles(context, ref, sourceId, [item]);
       }
     }
 
     Future<void> onLongPress() async {
-      // R-06: тактильный отклик на скрытый жест «долгое нажатие —
-      // скачивание», для которого прежде не было ни отзыва, ни метки.
+      // R-06: тактильный отклик. v0.1.16: долгое нажатие — вход в
+      // мультивыбор (стандарт M3); скачивание одним файлом остаётся
+      // на кнопке в строке, пакетное — в панели выбора.
       HapticFeedback.mediumImpact();
-      await _startDownload(context, ref);
+      if (item.isFolder) return;
+      ref
+          .read(folderControllerProvider(sourceId).notifier)
+          .enterSelection(item);
     }
 
     // R-06: семантическая метка жеста — экранные дикторы объявляют
@@ -506,6 +616,21 @@ class _ItemTile extends ConsumerWidget {
     final semanticsLabel = item.isFolder
         ? '${s.open}: ${item.name}'
         : '${s.semanticsDownload}: ${item.name}';
+
+    final selectionMark = (selected || downloaded)
+        ? Positioned(
+            top: 4,
+            right: 4,
+            child: Icon(
+              selected ? Icons.check_circle : Icons.check_circle_outline,
+              size: 22,
+              color: selected
+                  ? theme.colorScheme.primary
+                  : theme.colorScheme.onSurface,
+              semanticLabel: selected ? s.selectedLabel : s.downloadedBadge,
+            ),
+          )
+        : null;
 
     if (compact) {
       return Semantics(
@@ -516,30 +641,51 @@ class _ItemTile extends ConsumerWidget {
           onTap: open,
           onLongPress: onLongPress,
           borderRadius: BorderRadius.circular(Ds.r12),
-          child: Column(
+          child: Stack(
             children: [
-              Expanded(
-                child: item.previewUrl != null && !item.isFolder
-                    ? PreviewImage(url: item.previewUrl)
-                    : Container(
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(Ds.r12),
-                        ),
-                        child: Icon(
-                          _iconFor(item, kind),
-                          size: 36,
-                          color: theme.colorScheme.outline,
-                        ),
-                      ),
+              Container(
+                margin: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(Ds.r12),
+                  border: selected
+                      ? Border.all(color: theme.colorScheme.primary, width: 2)
+                      : selecting
+                      ? Border.all(
+                          color: theme.colorScheme.outlineVariant,
+                          width: 1,
+                        )
+                      : null,
+                ),
+                padding: const EdgeInsets.all(2),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: item.previewUrl != null && !item.isFolder
+                          ? PreviewImage(url: item.previewUrl)
+                          : Container(
+                              decoration: BoxDecoration(
+                                color:
+                                    theme.colorScheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(Ds.r12),
+                              ),
+                              child: Icon(
+                                _iconFor(item, kind),
+                                size: 36,
+                                color: theme.colorScheme.outline,
+                              ),
+                            ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      item.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelMedium,
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                item.name,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelMedium,
-              ),
+              ?selectionMark,
             ],
           ),
         ),
@@ -554,7 +700,21 @@ class _ItemTile extends ConsumerWidget {
         child: ListTile(
           onTap: open,
           onLongPress: onLongPress,
-          leading: !item.isFolder && item.previewUrl != null
+          title: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(
+            item.isFolder ? (s.folderName) : _fileMeta(item, format, s),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          leading: selecting && !item.isFolder
+              ? Icon(
+                  selected ? Icons.check_circle : Icons.radio_button_unchecked,
+                  color: selected
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.outline,
+                  size: 28,
+                )
+              : !item.isFolder && item.previewUrl != null
               ? SizedBox(
                   width: 44,
                   height: 44,
@@ -570,20 +730,22 @@ class _ItemTile extends ConsumerWidget {
                     color: theme.colorScheme.onSecondaryContainer,
                   ),
                 ),
-          title: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(
-            item.isFolder ? (s.folderName) : _fileMeta(item, format, s),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          trailing: item.isFolder
+          trailing: selecting && !item.isFolder
+              ? null
+              : item.isFolder
               ? const Icon(Icons.chevron_right_outlined)
+              : downloaded
+              ? Icon(
+                  Icons.check_circle_outline,
+                  color: theme.colorScheme.primary,
+                  semanticLabel: s.downloadedBadge,
+                )
               : IconButton(
                   tooltip: s.downloadFile,
                   icon: const Icon(Icons.download_outlined),
                   onPressed: () {
                     HapticFeedback.selectionClick();
-                    _startDownload(context, ref);
+                    enqueueFiles(context, ref, sourceId, [item]);
                   },
                 ),
         ),
@@ -607,25 +769,4 @@ class _ItemTile extends ConsumerWidget {
           MediaKind.audio => Icons.music_note_outlined,
           MediaKind.other => Icons.insert_drive_file_outlined,
         };
-
-  Future<void> _startDownload(BuildContext context, WidgetRef ref) async {
-    final library = ref.read(libraryControllerProvider).value;
-    final source = library?.sources.where((s) => s.id == sourceId).firstOrNull;
-    if (source == null) return;
-    await ref
-        .read(downloadsControllerProvider.notifier)
-        .addDownload(source, item);
-    if (context.mounted) {
-      final s = ref.read(stringsProvider);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(s.statusQueued),
-          action: SnackBarAction(
-            label: s.snackbarOpen,
-            onPressed: () => context.push('/downloads'),
-          ),
-        ),
-      );
-    }
-  }
 }

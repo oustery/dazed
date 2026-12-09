@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.DocumentsContract
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
@@ -32,10 +33,12 @@ class MainActivity : FlutterActivity() {
     private var pendingLink: String? = null
     private var exportResult: MethodChannel.Result? = null
     private var exportSource: File? = null
+    private var treeResult: MethodChannel.Result? = null
 
     companion object {
         private const val EXPORT_REQUEST_CODE = 4201
         private const val NOTIF_REQUEST_CODE = 4202
+        private const val TREE_REQUEST_CODE = 4203
         private const val DOWNLOAD_CHANNEL_ID = "downloads"
         private const val DOWNLOAD_NOTIF_ID = 4301
     }
@@ -105,6 +108,30 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == TREE_REQUEST_CODE) {
+            val pending = treeResult
+            treeResult = null
+            if (pending == null) return
+            val uri = data?.data
+            if (resultCode != RESULT_OK || uri == null) {
+                pending.success(null)
+                return
+            }
+            pending.success(
+                try {
+                    // Долговременное право: папка переживает перезапуск приложения.
+                    contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                            Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    )
+                    uri.toString()
+                } catch (e: Exception) {
+                    null
+                }
+            )
+            return
+        }
         if (requestCode != EXPORT_REQUEST_CODE) return
         val pending = exportResult
         exportResult = null
@@ -224,6 +251,21 @@ class MainActivity : FlutterActivity() {
                             launchExport(fileName)
                         }
                     }
+                    // v0.1.16: место сохранения — SAF-папка для копий готовых файлов.
+                    "pickDownloadDir" -> {
+                        treeResult = result
+                        startActivityForResult(
+                            Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),
+                            TREE_REQUEST_CODE
+                        )
+                    }
+                    "copyToDownloadDir" -> {
+                        val path = call.argument<String>("path") ?: ""
+                        val treeUri = call.argument<String>("treeUri") ?: ""
+                        val fileName = call.argument<String>("fileName") ?: "file"
+                        val mime = call.argument<String>("mime") ?: "application/octet-stream"
+                        result.success(copyToDownloadDir(path, treeUri, fileName, mime))
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -319,6 +361,30 @@ class MainActivity : FlutterActivity() {
             } ?: return false
         }
         return true
+    }
+
+    /// v0.1.16: копия файла в SAF-папку по tree-URI. Без зависимостей от
+    /// androidx.documentfile — только DocumentsContract. Коллизии имён
+    /// Android разрешает сам (суффикс « (1)»).
+    private fun copyToDownloadDir(path: String, treeUriStr: String, fileName: String, mime: String): Boolean = try {
+        val source = File(path)
+        if (!source.exists() || treeUriStr.isEmpty()) false
+        else {
+            val treeUri = Uri.parse(treeUriStr)
+            val docId = DocumentsContract.getTreeDocumentId(treeUri)
+            val parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+            val docUri = DocumentsContract.createDocument(
+                contentResolver, parentUri, mime, fileName
+            ) ?: return false
+            FileInputStream(source).use { input ->
+                contentResolver.openOutputStream(docUri)?.use { output ->
+                    input.copyTo(output)
+                } ?: return false
+            }
+            true
+        }
+    } catch (e: Exception) {
+        false
     }
 }
 

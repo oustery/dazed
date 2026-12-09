@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // R-12: material.dart де-факто заменяется material_ui —
 // отдельная задача миграции (см. README); подавление точечное.
 // ignore: deprecated_member_use
@@ -16,10 +18,12 @@ import '../../../design_system/tokens.dart';
 import '../../../l10n/strings.dart';
 import '../../settings/application/settings_controller.dart';
 import '../../diagnostics/network_diagnostics.dart';
+import '../../downloads/application/downloads_controller.dart';
 import '../../updates/presentation/update_flow.dart';
 import '../application/intent_receiver.dart';
 import '../application/library_controller.dart';
 import '../domain/link_source.dart';
+import 'link_field.dart';
 
 /// Экран «Библиотека» (раздел 4 плана): верхняя строка, поиск по
 /// сохранённым источникам, карточки ссылок, заметная кнопка добавления.
@@ -32,6 +36,22 @@ class LibraryScreen extends ConsumerStatefulWidget {
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   String _query = '';
+  Timer? _searchDebounce;
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    super.dispose();
+  }
+
+  /// v0.1.16 (волна 1): поиск с дебаунсом 300 мс — пустые состояния
+  /// не мелькают при наборе.
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+      if (mounted) setState(() => _query = value.trim());
+    });
+  }
 
   @override
   void initState() {
@@ -64,6 +84,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final twoPane = width >= Ds.adaptivePaneMin;
     final wide = width >= Ds.adaptiveGridMin;
 
+    final offline = ref.watch(offlineProvider).value ?? false;
+    final searchActive = _query.isNotEmpty;
+    final hasSources = library.value?.sources.isNotEmpty ?? false;
     final content = Scaffold(
       appBar: AppBar(
         // В двухпанельной раскладке заголовок стоит на панели, а не в appbar
@@ -83,11 +106,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => context.push('/add'),
-        icon: const Icon(Icons.add_link_outlined),
-        label: Text(s.libraryEmptyCta),
-      ),
+      // v0.1.16 (волна 1): один CTA на экран — поле приёма ссылки.
+      // FAB — быстрый доступ к расширенной форме, скрывается в пустом
+      // состоянии (дубль CTA) и во время поиска.
+      floatingActionButton: hasSources && !searchActive
+          ? FloatingActionButton.extended(
+              onPressed: () => context.push('/add'),
+              icon: const Icon(Icons.add_link_outlined),
+              label: Text(s.libraryEmptyCta),
+            )
+          : null,
       body: library.when(
         loading: () => ListView(
           children: const [
@@ -125,18 +153,57 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               )
               .toList(growable: false);
 
+          // v0.1.16 (волна 1): поле приёма ссылки — на главном экране.
+          final linkField = Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: LinkField(
+              onSubmit: (url) =>
+                  context.push('/add?url=${Uri.encodeComponent(url)}'),
+            ),
+          );
+          final offlineRow = offline
+              ? Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.wifi_off_outlined,
+                        size: 18,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        s.offlineBanner,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                )
+              : null;
+
           if (state.sources.isEmpty) {
-            return EmptyState(
-              icon: Icons.link_outlined,
-              title: s.libraryEmptyTitle,
-              body: s.libraryEmptyBody,
-              actionLabel: s.libraryEmptyCta,
-              onAction: () => context.push('/add'),
+            // Один главный CTA — поле выше (дубль кнопки убран, аудит).
+            return ListView(
+              padding: const EdgeInsets.only(bottom: 24),
+              children: [
+                linkField,
+                ?offlineRow,
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: EmptyState(
+                    icon: Icons.link_outlined,
+                    title: s.libraryEmptyTitle,
+                    body: s.libraryEmptyBody,
+                  ),
+                ),
+              ],
             );
           }
 
           return Column(
             children: [
+              linkField,
+              ?offlineRow,
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                 child: TextField(
@@ -152,7 +219,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             onPressed: () => setState(() => _query = ''),
                           ),
                   ),
-                  onChanged: (v) => setState(() => _query = v.trim()),
+                  onChanged: _onSearchChanged,
                 ),
               ),
               Expanded(

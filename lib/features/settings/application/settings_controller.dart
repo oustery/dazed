@@ -22,7 +22,12 @@ class SettingsState {
     required this.autoUpdateCheck,
     required this.dohPreset,
     this.dohCustomUrl = '',
+    this.downloadTreeUri,
   });
+
+  /// v0.1.16: tree-URI SAF-папки для копий готовых файлов
+  /// (null/пусто — только папка приложения).
+  final String? downloadTreeUri;
 
   final ThemeMode themeMode;
   final AppLanguage language;
@@ -49,6 +54,8 @@ class SettingsState {
     bool? autoUpdateCheck,
     DohPreset? dohPreset,
     String? dohCustomUrl,
+    String? downloadTreeUri,
+    bool clearDownloadTreeUri = false,
   }) => SettingsState(
     themeMode: themeMode ?? this.themeMode,
     language: language ?? this.language,
@@ -57,6 +64,9 @@ class SettingsState {
     autoUpdateCheck: autoUpdateCheck ?? this.autoUpdateCheck,
     dohPreset: dohPreset ?? this.dohPreset,
     dohCustomUrl: dohCustomUrl ?? this.dohCustomUrl,
+    downloadTreeUri: clearDownloadTreeUri
+        ? null
+        : (downloadTreeUri ?? this.downloadTreeUri),
   );
 
   static const defaults = SettingsState(
@@ -87,6 +97,7 @@ class SettingsController extends Notifier<SettingsState> {
           SettingsState.defaults.autoUpdateCheck,
       dohPreset: _decodeDoh(p.getString('network.doh')),
       dohCustomUrl: p.getString('network.dohCustom') ?? '',
+      downloadTreeUri: p.getString('downloads.treeUri'),
     );
     // R-17: включённый DoH применяется к сети приложения сразу при старте
     // (и после восстановления настроек в тестах) — подключениям не нужно
@@ -137,6 +148,17 @@ class SettingsController extends Notifier<SettingsState> {
   void setAutoUpdateCheck(bool value) {
     _prefs.setBool('updates.autoCheck', value);
     state = state.copyWith(autoUpdateCheck: value);
+  }
+
+  /// v0.1.16: место сохранения. null — папка приложения.
+  void setDownloadTreeUri(String? uri) {
+    if (uri == null || uri.isEmpty) {
+      _prefs.remove('downloads.treeUri');
+      state = state.copyWith(clearDownloadTreeUri: true);
+      return;
+    }
+    _prefs.setString('downloads.treeUri', uri);
+    state = state.copyWith(downloadTreeUri: uri);
   }
 
   /// R-17: смена DoH-пресета. Валидность custom-URL проверяется здесь же —

@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../../app/platform_channel.dart';
 import '../../../core/errors/app_error.dart';
 import '../../../core/network/app_http.dart';
+import '../../../core/log/log_service.dart';
 import '../../../providers/contract/cloud_provider.dart';
 import '../../library/application/library_controller.dart';
 import '../../library/domain/link_source.dart';
@@ -33,6 +34,14 @@ final downloadsHttpClientProvider = Provider<AppHttpClient>((ref) {
 });
 
 final connectivityProvider = Provider<Connectivity>((ref) => Connectivity());
+
+/// Офлайн-состояние для баннеров (v0.1.16): true — нет ни одной сети.
+final offlineProvider = StreamProvider<bool>((ref) {
+  return ref
+      .watch(connectivityProvider)
+      .onConnectivityChanged
+      .map((results) => !results.any((r) => r != ConnectivityResult.none));
+});
 
 class DownloadsState {
   const DownloadsState({required this.tasks});
@@ -139,20 +148,21 @@ class DownloadsController extends AsyncNotifier<DownloadsState> {
         results.contains(ConnectivityResult.ethernet);
   }
 
-  /// Добавление задачи из браузера папок.
-  Future<void> addDownload(LinkSource source, CloudItem item) async {
+  /// Добавление задачи из браузера папок. Возвращает true, если задача
+  /// поставлена в очередь (false — дубликат или папка).
+  Future<bool> addDownload(LinkSource source, CloudItem item) async {
+    if (item.isFolder) return false;
     final current = state.value ?? DownloadsState.empty;
     // Дубликат того же элемента в активных/готовых — не создаём новую задачу.
     final exists = current.tasks.any(
       (t) =>
           t.sourceId == source.id &&
           t.identity == item.identity &&
-          !item.isFolder &&
           (t.status == DownloadStatus.queued ||
               t.status == DownloadStatus.running ||
               t.status == DownloadStatus.waitingWifi),
     );
-    if (exists) return;
+    if (exists) return false;
 
     final task = DownloadTask(
       id: 'd${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}',
@@ -170,6 +180,17 @@ class DownloadsController extends AsyncNotifier<DownloadsState> {
     await _persist(tasks);
     state = AsyncData(DownloadsState(tasks: tasks));
     Future.microtask(_pump);
+    return true;
+  }
+
+  /// Массовая постановка в очередь (мультивыбор, «Скачать всё»).
+  /// Возвращает число реально добавленных задач (дубликаты пропускаются).
+  Future<int> addDownloadMany(LinkSource source, List<CloudItem> items) async {
+    var queued = 0;
+    for (final item in items) {
+      if (await addDownload(source, item)) queued++;
+    }
+    return queued;
   }
 
   Future<void> _pump() async {
@@ -264,6 +285,12 @@ class DownloadsController extends AsyncNotifier<DownloadsState> {
           body: task.fileName,
         ),
       );
+      // v0.1.16: автоматическая копия в выбранную SAF-папку (если она
+      // назначена в настройках). Оригинал остаётся в приложении.
+      final treeUri = ref.read(settingsControllerProvider).downloadTreeUri;
+      if (treeUri != null && treeUri.isNotEmpty) {
+        unawaited(_copyToTree(task, treeUri));
+      }
     } on PausedSignal {
       await _update(
         id,
@@ -424,18 +451,66 @@ class DownloadsController extends AsyncNotifier<DownloadsState> {
 
   /// Копия файла в приватный кеш: корень, обслуживаемый FileProvider.
   /// Прошлые staged-копии очищаются перед каждой новой операцией.
+  /// Копия файла в приватный кеш: корень, обслуживаемый FileProvider.
+  /// Уникальная staging-папка на вызов: параллельные завершения задач
+  /// не затирают staged-копии друг друга (v0.1.16).
   Future<String> _stageFile(File source, String fileName) async {
     final cache = await getTemporaryDirectory();
     final staging = Directory(
-      '${cache.path}${Platform.pathSeparator}export_staging',
+      '${cache.path}${Platform.pathSeparator}export_staging'
+      '${Platform.pathSeparator}${DateTime.now().microsecondsSinceEpoch}',
     );
-    if (await staging.exists()) {
-      await staging.delete(recursive: true);
-    }
     await staging.create(recursive: true);
+    await _cleanupStaging(cache);
     final target = File('${staging.path}${Platform.pathSeparator}$fileName');
     await source.copy(target.path);
     return target.path;
+  }
+
+  /// Staging-папки старше суток удаляются: их содержимое уже доставлено.
+  Future<void> _cleanupStaging(Directory cache) async {
+    final root = Directory(
+      '${cache.path}${Platform.pathSeparator}export_staging',
+    );
+    if (!await root.exists()) return;
+    final cutoff = DateTime.now().subtract(const Duration(hours: 24));
+    try {
+      await for (final dir in root.list()) {
+        if (dir is Directory) {
+          final stat = await dir.stat();
+          if (stat.modified.isBefore(cutoff)) {
+            await dir.delete(recursive: true);
+          }
+        }
+      }
+    } on FileSystemException {
+      // Очистка не критична — файлы достанут при следующем запуске.
+    }
+  }
+
+  /// v0.1.16: копия готового файла в выбранную SAF-папку. Ошибка не
+  /// влияет на саму загрузку — файл остаётся доступным в приложении.
+  Future<void> _copyToTree(DownloadTask task, String treeUri) async {
+    final path = task.finalPath;
+    if (path == null) return;
+    try {
+      final staged = await _stageFile(File(path), task.fileName);
+      final ok = await DazedPlatform.copyToDownloadDir(
+        staged,
+        treeUri,
+        fileName: task.fileName,
+        mime: _mimeFor(task.fileName),
+      );
+      LogService.I.info(
+        LogCategory.downloads,
+        'SAF-копия: ${ok ? 'ok' : 'fail'}',
+      );
+    } on FileSystemException catch (e) {
+      LogService.I.info(
+        LogCategory.downloads,
+        'SAF-копия: fail — ${describeTransportError(e, maxLength: 80)}',
+      );
+    }
   }
 
   static String _mimeFor(String name) {

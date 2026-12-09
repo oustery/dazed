@@ -239,6 +239,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               setState(() {});
             },
           ),
+          // v0.1.16 (волна 1 аудита): честный ответ «куда попадает файл».
+          ListTile(
+            leading: const Icon(Icons.folder_copy_outlined),
+            title: Text(s.saveLocationTitle),
+            subtitle: Text(
+              settings.downloadTreeUri?.isNotEmpty == true
+                  ? s.saveLocationTree
+                  : s.saveLocationApp,
+            ),
+            onTap: () => _showSaveLocationSheet(context, ref, s),
+          ),
           // R-24: перенос библиотеки между устройствами (системный выбор
           // файлов). Источники — секрет доступа: содержимое файла то же,
           // что и локальный JSON, и не покидает устройство пользователя,
@@ -330,6 +341,67 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     } catch (_) {
       return 0;
     }
+  }
+
+  /// v0.1.16: выбор места сохранения (SAF) или возврат в папку приложения.
+  Future<void> _showSaveLocationSheet(
+    BuildContext context,
+    WidgetRef ref,
+    Strings s,
+  ) async {
+    final controller = ref.read(settingsControllerProvider.notifier);
+    final messenger = ScaffoldMessenger.of(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => Padding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              s.saveLocationTitle,
+              style: Theme.of(sheetContext).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              s.saveLocationHint,
+              style: Theme.of(sheetContext).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              icon: const Icon(Icons.folder_open_outlined),
+              label: Text(s.saveLocationPick),
+              onPressed: () async {
+                Navigator.of(sheetContext).pop();
+                final uri = await DazedPlatform.pickDownloadDir();
+                if (uri == null || uri.isEmpty) {
+                  messenger.showSnackBar(
+                    SnackBar(content: Text(s.saveLocationSetFail)),
+                  );
+                  return;
+                }
+                controller.setDownloadTreeUri(uri);
+                messenger.showSnackBar(
+                  SnackBar(content: Text(s.saveLocationSet)),
+                );
+              },
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () {
+                Navigator.of(sheetContext).pop();
+                controller.setDownloadTreeUri(null);
+              },
+              child: Text(s.saveLocationReset),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _clearCache() async {

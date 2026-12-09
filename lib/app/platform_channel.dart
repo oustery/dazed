@@ -183,4 +183,36 @@ class DazedPlatform {
       return false;
     }
   }
+
+  /// v0.1.16: выбор папки для копий готовых файлов
+  /// (SAF ACTION_OPEN_DOCUMENT_TREE, с долговременным правом доступа).
+  /// Возвращает tree-URI или null (отказ пользователя / сбой платформы).
+  static Future<String?> pickDownloadDir() async {
+    try {
+      return await _channel.invokeMethod<String>('pickDownloadDir');
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  /// v0.1.16: копия файла в выбранную SAF-папку. Возвращает true при
+  /// успехе; коллизии имён Android разрешает суффиксом « (1)».
+  static Future<bool> copyToDownloadDir(
+    String absolutePath,
+    String treeUri, {
+    required String fileName,
+    required String mime,
+  }) async {
+    try {
+      return await _channel.invokeMethod<bool>('copyToDownloadDir', {
+            'path': absolutePath,
+            'treeUri': treeUri,
+            'fileName': fileName,
+            'mime': mime,
+          }) ??
+          false;
+    } on PlatformException {
+      return false;
+    }
+  }
 }

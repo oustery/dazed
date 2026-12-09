@@ -121,6 +121,51 @@ const Map<String, String> kStringsRu = {
   'exportTooltip': 'Сохранить в…',
   'shareTooltip': 'Поделиться',
   'removeTooltip': 'Убрать из списка',
+
+  // v0.1.16 (волна 1 аудита): приём ссылки на главном, мультивыбор,
+  // место сохранения, офлайн-баннер, онбординг.
+  'libLinkHint': 'Публичная ссылка Яндекс Диска или Облака…',
+  'libLinkPaste': 'Вставить из буфера',
+  'libLinkOpen': 'Открыть содержимое',
+  'libLinkInvalid': 'Это не похоже на публичную ссылку облака',
+  'selEnter': 'Выбрать файлы',
+  'selTitle': 'Выбрано: {n}',
+  'selDownload': 'Скачать ({n})',
+  'selDownloadAll': 'Скачать всё ({n})',
+  'selSelectAll': 'Выбрать все файлы',
+  'selExit': 'Отменить выбор',
+  'selQueued': 'В очередь добавлено: {n}',
+  'downloadedBadge': 'Скачано',
+  'selectedLabel': 'Выбрано',
+  'downloadAllTooltip': 'Скачать все файлы из загруженной части папки',
+  'saveLocationTitle': 'Место сохранения',
+  'saveLocationApp': 'Папка приложения (приватная)',
+  'saveLocationTree': 'Выбранная папка',
+  'saveLocationHint':
+      'Готовые файлы автоматически копируются в выбранную папку. Копия остаётся и в приложении — для быстрого просмотра.',
+  'saveLocationPick': 'Выбрать папку…',
+  'saveLocationReset': 'Вернуть в папку приложения',
+  'saveLocationSet': 'Файлы будут копироваться в выбранную папку',
+  'saveLocationSetFail': 'Не удалось использовать выбранную папку',
+  'downloadsStorageNote':
+      'Файлы хранятся в папке приложения. Открывайте, делитесь или сохраняйте их в любые папки отсюда.',
+  'downloadsStorageTree':
+      'Готовые файлы копируются в выбранную папку. Изменить: Настройки — Место сохранения.',
+  'obTitle1': 'Вставьте ссылку',
+  'obBody1':
+      'Публичная ссылка на облако — Dazed сам распознает провайдера. Без входа в аккаунт.',
+  'obTitle2': 'Смотрите содержимое',
+  'obBody2':
+      'Папки, фото и видео открываются сразу: посмотрите, что внутри, до скачивания.',
+  'obTitle3': 'Скачивайте',
+  'obBody3':
+      'Выберите файлы или всю папку — прогресс и результат видны всегда. Файлы остаются на устройстве.',
+  'obStart': 'Начать',
+  'obNext': 'Далее',
+  'obSkip': 'Пропустить',
+  'obSemantic1': 'Шаг 1 из 3: вставка ссылки',
+  'obSemantic2': 'Шаг 2 из 3: просмотр содержимого',
+  'obSemantic3': 'Шаг 3 из 3: скачивание файлов',
   'exportSuccess': 'Файл сохранён в выбранное место',
   'exportFailed':
       'Не удалось сохранить: место недоступно или отказано в доступе',
@@ -237,6 +282,7 @@ const Map<String, String> kStringsRu = {
 
   // R-15: офлайн-режим
   'offlineBanner': 'Нет сети — библиотека и сохранённые папки доступны',
+  'backToLibrary': 'В библиотеку',
   'offlineSnapshot': 'Показан сохранённый снимок папки — сеть недоступна',
   'folderRefreshedOffline': 'Обновление отложено: нет сети',
 
@@ -394,6 +440,51 @@ const Map<String, String> kStringsEn = {
   'exportTooltip': 'Save to…',
   'shareTooltip': 'Share',
   'removeTooltip': 'Remove from list',
+
+  // v0.1.16 (audit wave 1): link field on library, multi-select,
+  // save location, offline banner, onboarding.
+  'libLinkHint': 'Public Yandex Disk or Mail.ru cloud link…',
+  'libLinkPaste': 'Paste from clipboard',
+  'libLinkOpen': 'Open contents',
+  'libLinkInvalid': 'This does not look like a public cloud link',
+  'selEnter': 'Select files',
+  'selTitle': 'Selected: {n}',
+  'selDownload': 'Download ({n})',
+  'selDownloadAll': 'Download all ({n})',
+  'selSelectAll': 'Select all files',
+  'selExit': 'Clear selection',
+  'selQueued': 'Queued: {n}',
+  'downloadedBadge': 'Downloaded',
+  'selectedLabel': 'Selected',
+  'downloadAllTooltip': 'Download all files from the loaded part of the folder',
+  'saveLocationTitle': 'Save location',
+  'saveLocationApp': 'App folder (private)',
+  'saveLocationTree': 'Chosen folder',
+  'saveLocationHint':
+      'Finished files are automatically copied to the chosen folder. A copy also stays in the app for quick viewing.',
+  'saveLocationPick': 'Choose folder…',
+  'saveLocationReset': 'Back to the app folder',
+  'saveLocationSet': 'Files will be copied to the chosen folder',
+  'saveLocationSetFail': 'Could not use the chosen folder',
+  'downloadsStorageNote':
+      'Files live in the app folder. Open, share or save them anywhere from here.',
+  'downloadsStorageTree':
+      'Finished files are copied to the chosen folder. Change it: Settings — Save location.',
+  'obTitle1': 'Paste a link',
+  'obBody1':
+      'A public cloud link — Dazed detects the provider itself. No account needed.',
+  'obTitle2': 'Browse contents',
+  'obBody2':
+      'Folders, photos and videos open right away: see what is inside before downloading.',
+  'obTitle3': 'Download',
+  'obBody3':
+      'Pick files or the whole folder — progress and results are always visible. Files stay on your device.',
+  'obStart': 'Get started',
+  'obNext': 'Next',
+  'obSkip': 'Skip',
+  'obSemantic1': 'Step 1 of 3: paste a link',
+  'obSemantic2': 'Step 2 of 3: browse contents',
+  'obSemantic3': 'Step 3 of 3: download files',
   'exportSuccess': 'File saved to the chosen location',
   'exportFailed':
       'Could not save: destination unavailable or permission denied',
@@ -505,6 +596,7 @@ const Map<String, String> kStringsEn = {
 
   // R-15: offline mode
   'offlineBanner': 'No network — library and saved folders stay available',
+  'backToLibrary': 'Back to library',
   'offlineSnapshot': 'Showing a saved snapshot of this folder — offline',
   'folderRefreshedOffline': 'Refresh postponed: no network',
 

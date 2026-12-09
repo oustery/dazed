@@ -79,10 +79,14 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
         },
         data: (state) {
           if (state.tasks.isEmpty) {
+            // Устранение тупика (аудит v0.1.15): пустое состояние с
+            // явным следующим шагом и объяснением, где живут файлы.
             return EmptyState(
               icon: Icons.download_outlined,
               title: s.downloadsEmptyTitle,
-              body: s.downloadsEmptyBody,
+              body: s.downloadsStorageNote,
+              actionLabel: s.backToLibrary,
+              onAction: () => context.go('/'),
             );
           }
           final filtered = state.tasks
@@ -93,6 +97,30 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
           );
           return Column(
             children: [
+              // v0.1.16: честный ответ «куда попал файл» + быстрый переход.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Card(
+                  child: ListTile(
+                    dense: true,
+                    leading: Icon(
+                      Icons.folder_special_outlined,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    title: Text(
+                      s.saveLocationTitle,
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    subtitle: Text(
+                      settings.downloadTreeUri?.isNotEmpty == true
+                          ? s.downloadsStorageTree
+                          : s.downloadsStorageNote,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    onTap: () => context.push('/settings'),
+                  ),
+                ),
+              ),
               if (waiting && settings.wifiOnly)
                 MaterialBanner(
                   content: Text(s.wifiOnlyBanner),

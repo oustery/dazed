@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'app.dart';
 import '../core/log/log_service.dart';
 import '../features/library/presentation/add_link_screen.dart';
 import '../features/library/presentation/library_screen.dart';
@@ -9,15 +10,30 @@ import '../features/downloads/presentation/downloads_screen.dart';
 import '../features/browser/presentation/folder_screen.dart';
 import '../features/browser/presentation/photo_viewer_screen.dart';
 import '../features/playback/presentation/video_player_screen.dart';
+import '../features/onboarding/presentation/onboarding_screen.dart';
 
 /// Маршруты приложения (раздел 4 плана: Библиотека, Добавление, Папка,
-/// Плеер/фото, Загрузки, Настройки).
+/// Плеер/фото, Загрузки, Настройки, Онбординг v0.1.16).
 final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: '/',
+    // v0.1.16: онбординг — один раз, до первой библиотеки.
+    redirect: (context, state) {
+      final prefs = ref.read(sharedPreferencesProvider);
+      final done = prefs.getBool('onboarding.done') ?? false;
+      final isOnboarding = state.matchedLocation == '/onboarding';
+      if (!done && !isOnboarding) return '/onboarding';
+      if (done && isOnboarding) return '/';
+      return null;
+    },
     // Каждый переход экрана — запись в журнале (v0.1.13).
     observers: [LogNavigatorObserver()],
     routes: [
+      GoRoute(
+        path: '/onboarding',
+        name: 'onboarding',
+        builder: (context, state) => const OnboardingScreen(),
+      ),
       GoRoute(
         path: '/',
         name: 'library',

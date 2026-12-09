@@ -55,19 +55,8 @@ jobs:
           ED25519_PRIVATE_KEY: ${{ secrets.ED25519_PRIVATE_KEY }}
         run: tool/prepare_signing.sh
 
-      - name: "Build release APKs (split per ABI, arm only)"
-        run: flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64 --split-debug-info=build/symbols
-
-      # v0.1.10: символы AOT-снапшота вынесены из APK (--split-debug-info):
-      # libapp.so меньше, а символы сохранены для разборки стек-трейсов
-      # будущих релизов. Без --obfuscate: имена классов в диагностике сети
-      # (SocketException и т.п.) остаются читаемыми — это часть UX v0.1.9.
-      - name: Upload debug symbols (symbolication archive)
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: debug-symbols-${{ github.ref_name }}
-          path: build/symbols
-          retention-days: 90
+      - name: Build release APKs (split per ABI, arm only)
+        run: flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
 
       - name: Verify APK signatures, package id, version code, ABI contents
         run: tool/verify_apks.sh "$GITHUB_REF_NAME"

@@ -67,7 +67,11 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    // v0.1.16: онбординг показывается до первого запуска — тесты
+    // раскладки начинаются с него уже пройденным.
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'onboarding.done': true,
+    });
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('app.language', 'english');
 

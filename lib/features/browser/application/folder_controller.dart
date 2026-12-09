@@ -21,6 +21,36 @@ class Breadcrumb {
   final String? identity; // null — корень публичной ссылки
 }
 
+/// Мультивыбор файлов (v0.1.16, волна 1 аудита). Чистая логика без
+/// Flutter — тестируется напрямую (test/browser/folder_selection_test.dart).
+class FolderSelection {
+  const FolderSelection([this.ids = const []]);
+
+  /// Идентичности выбранных файлов; пустой список — режим выключен.
+  final List<String> ids;
+
+  bool get isActive => ids.isNotEmpty;
+
+  /// Тап по элементу: добавляет или снимает выбор.
+  FolderSelection toggle(String identity) => ids.contains(identity)
+      ? FolderSelection(ids.where((i) => i != identity).toList())
+      : FolderSelection([...ids, identity]);
+
+  /// «Выбрать все файлы»: папки в выбор не попадают — скачиваются
+  /// только файлы (папки открываются тапом).
+  FolderSelection selectAllFiles(Iterable<CloudItem> items) => FolderSelection(
+    items.where((i) => !i.isFolder).map((i) => i.identity).toList(),
+  );
+
+  FolderSelection clear() => const FolderSelection();
+
+  /// Файлы, готовые к постановке в очередь: выбор, пересечённый с
+  /// текущим списком (элемент мог пропасть при переходе в другую папку).
+  List<CloudItem> downloadableFrom(List<CloudItem> items) => items
+      .where((i) => !i.isFolder && ids.contains(i.identity))
+      .toList(growable: false);
+}
+
 /// Состояние экрана папки одного источника.
 class FolderState {
   const FolderState({
@@ -38,6 +68,7 @@ class FolderState {
     this.error,
     this.isRootFile = false,
     this.offlineSnapshot = false,
+    this.selection = const FolderSelection(),
   });
 
   final LinkSource source;
@@ -58,6 +89,9 @@ class FolderState {
   /// недоступна. Экран показывает поясняющий баннер вместо тихой подмены.
   final bool offlineSnapshot;
 
+  /// Активный мультивыбор файлов (v0.1.16).
+  final FolderSelection selection;
+
   FolderState copyWith({
     List<Breadcrumb>? breadcrumbs,
     List<CloudItem>? items,
@@ -71,6 +105,7 @@ class FolderState {
     AppError? error,
     bool clearError = false,
     bool? offlineSnapshot,
+    FolderSelection? selection,
   }) => FolderState(
     source: source,
     resolved: resolved,
@@ -86,6 +121,7 @@ class FolderState {
     error: clearError ? null : (error ?? this.error),
     isRootFile: isRootFile,
     offlineSnapshot: offlineSnapshot ?? this.offlineSnapshot,
+    selection: selection ?? this.selection,
   );
 
   static const Object _keep = Object();
@@ -461,6 +497,45 @@ class FolderController extends FamilyAsyncNotifier<FolderState, String> {
     if (current == null) return;
     // R-21: регистр/ё/диакритика нормализуются при сравнении.
     state = AsyncData(current.copyWith(query: query.trim()));
+  }
+
+  // ── Мультивыбор (v0.1.16) ──
+
+  /// Long-press по элементу: вход в режим выбора. Папки в выбор не
+  /// входят (открываются тапом), поэтому long-press по папке ничего
+  /// не делает.
+  void enterSelection(CloudItem item) {
+    final current = state.value;
+    if (current == null || item.isFolder) return;
+    state = AsyncData(
+      current.copyWith(selection: FolderSelection([item.identity])),
+    );
+  }
+
+  void toggleSelect(CloudItem item) {
+    final current = state.value;
+    if (current == null || !current.selection.isActive || item.isFolder) {
+      return;
+    }
+    state = AsyncData(
+      current.copyWith(selection: current.selection.toggle(item.identity)),
+    );
+  }
+
+  void selectAllFiles() {
+    final current = state.value;
+    if (current == null) return;
+    state = AsyncData(
+      current.copyWith(
+        selection: current.selection.selectAllFiles(current.items),
+      ),
+    );
+  }
+
+  void exitSelection() {
+    final current = state.value;
+    if (current == null) return;
+    state = AsyncData(current.copyWith(selection: current.selection.clear()));
   }
 }
 

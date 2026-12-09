@@ -228,13 +228,16 @@ class _AddLinkScreenState extends ConsumerState<AddLinkScreen> {
     showDialog<void>(
       context: context,
       builder: (context) {
-        final isPassword = errorCode == 'passwordRequired';
+        // v0.1.16: приватная ссылка и ссылка с паролем — обе решаются
+        // у провайдера: честный выход вместо тупика.
+        final offerOpen =
+            errorCode == 'passwordRequired' || errorCode == 'accessDenied';
         return AlertDialog(
           icon: Icon(errorIconByCode(errorCode ?? 'generic')),
           title: Text(title),
           content: Text(body),
           actions: [
-            if (isPassword)
+            if (offerOpen)
               TextButton(
                 onPressed: () async {
                   final uri = Uri.tryParse(url);
