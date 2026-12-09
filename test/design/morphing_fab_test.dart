@@ -114,9 +114,11 @@ void main() {
     semanticsHandle.dispose();
   });
 
-  testWidgets('форма — стадион (MD3: FAB полностью скруглён)', (tester) async {
-    // Исправление по отзыву: прежде FAB был squircle 20 — от платформенного
-    // M3-стадиона читалось как «неправильное скругление».
+  testWidgets('форма — радиус 16 по спеке CloudBox (extended FAB = md)', (
+    tester,
+  ) async {
+    // Исправление по отзыву: прежде был squircle 20, затем стадион —
+    // целевой дизайн (скриншоты CloudBox) задаёт rounded-md 16.
     await pumpFab(tester, label: 'Добавить ссылку');
     final container = tester.widget<Container>(
       find.descendant(
@@ -124,13 +126,15 @@ void main() {
         matching: find.byType(Container),
       ),
     );
-    expect(
-      (container.decoration as ShapeDecoration).shape,
-      isA<StadiumBorder>(),
-    );
-    // И у темы FAB тот же стадион — одинаковая форма везде.
+    final shape =
+        (container.decoration as ShapeDecoration).shape
+            as RoundedRectangleBorder;
+    expect(shape.borderRadius, BorderRadius.circular(16));
+    // И у темы FAB тот же радиус — одинаковая форма везде.
     final theme = Theme.of(tester.element(find.byType(MorphingFab)));
-    expect(theme.floatingActionButtonTheme.shape, isA<StadiumBorder>());
+    final themeShape =
+        theme.floatingActionButtonTheme.shape as RoundedRectangleBorder;
+    expect(themeShape.borderRadius, BorderRadius.circular(16));
   });
 
   testWidgets('disableAnimations: морф подписи завершается мгновенно', (

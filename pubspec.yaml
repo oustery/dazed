@@ -1,7 +1,7 @@
 name: dazed
 description: "Dazed — локальная библиотека публичных ссылок Яндекс Диска и Облака Mail.ru: просмотр и скачивание разрешённого контента без аккаунта."
 publish_to: "none"
-version: 0.1.20+1
+version: 0.1.21+1
 
 environment:
   sdk: ">=3.8.0 <4.0.0"
@@ -41,3 +41,28 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  # Шрифты CloudBox M3 (спека upload/cloudbox_m3_design_system.md):
+  # Red Hat Display — заголовки (кириллица берётся из fallback Commissioner,
+  # у RHD её нет), Commissioner — UI/текст, Spline Sans Mono — URL/счётчики.
+  fonts:
+    - family: RedHatDisplay
+      fonts:
+        - asset: assets/fonts/RedHatDisplay-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/RedHatDisplay-Bold.ttf
+          weight: 700
+    - family: Commissioner
+      fonts:
+        - asset: assets/fonts/Commissioner-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Commissioner-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Commissioner-SemiBold.ttf
+          weight: 600
+    - family: SplineSansMono
+      fonts:
+        - asset: assets/fonts/SplineSansMono-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/SplineSansMono-Medium.ttf
+          weight: 500

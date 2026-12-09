@@ -321,33 +321,156 @@ class TagChip extends StatelessWidget {
 
   final String label;
   final IconData? icon;
+
+  /// Явный фон (спека: чипы-бейджи — secondary-container или
+  /// surface-container-highest); без него — secondary-container.
   final Color? color;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final background = color ?? theme.colorScheme.secondaryContainer;
+    final foreground = color == null
+        ? theme.colorScheme.onSecondaryContainer
+        : theme.colorScheme.onSurfaceVariant;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: Ds.s8, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: Ds.s8, vertical: 4),
       decoration: BoxDecoration(
-        color: (color ?? theme.colorScheme.secondaryContainer).withValues(
-          alpha: 0.6,
-        ),
+        color: background,
         borderRadius: BorderRadius.circular(Ds.r8),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 12, color: theme.colorScheme.onSecondaryContainer),
+            Icon(icon, size: 14, color: foreground),
             const SizedBox(width: 4),
           ],
           Text(
             label,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: theme.colorScheme.onSecondaryContainer,
-            ),
+            style: theme.textTheme.labelSmall?.copyWith(color: foreground),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Пилюля-поиск (спека «CloudBox M3»: поле поиска — rounded-full на
+/// surface-container-high, иконка 20, текст body-md). Используется
+/// на экранах библиотеки и папки вместо дефолтного TextField.
+class DazedSearchBar extends StatelessWidget {
+  const DazedSearchBar({
+    super.key,
+    required this.hint,
+    this.controller,
+    this.onChanged,
+    this.suffix,
+  });
+
+  final String hint;
+  final TextEditingController? controller;
+  final ValueChanged<String>? onChanged;
+
+  /// Суффикс-действие (например, пояснение скоупа поиска).
+  final Widget? suffix;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      height: 48,
+      padding: const EdgeInsets.symmetric(horizontal: Ds.s16),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(Ds.minTouchTarget),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.search_outlined,
+            size: 20,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: Ds.s8),
+          Expanded(
+            child: TextField(
+              controller: controller,
+              onChanged: onChanged,
+              decoration: InputDecoration(
+                isCollapsed: true,
+                border: InputBorder.none,
+                hintText: hint,
+                hintStyle: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              style: theme.textTheme.bodyMedium,
+            ),
+          ),
+          ?suffix,
+        ],
+      ),
+    );
+  }
+}
+
+/// Фильтр-чип (спека: rounded-sm 8, min-h 32; выбранный —
+/// secondary-container с галочкой, невыбранный — hairline-контур).
+class DazedFilterChip extends StatelessWidget {
+  const DazedFilterChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(Ds.r8),
+        onTap: onTap,
+        child: Container(
+          height: 32,
+          padding: const EdgeInsets.symmetric(horizontal: Ds.s12),
+          decoration: BoxDecoration(
+            color: selected ? theme.colorScheme.secondaryContainer : null,
+            borderRadius: BorderRadius.circular(Ds.r8),
+            border: selected
+                ? null
+                : Border.all(color: theme.colorScheme.outlineVariant),
+          ),
+          alignment: Alignment.center,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (selected) ...[
+                Icon(
+                  Icons.check_outlined,
+                  size: 16,
+                  color: theme.colorScheme.onSecondaryContainer,
+                ),
+                const SizedBox(width: Ds.s4),
+              ],
+              Text(
+                label,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: selected
+                      ? theme.colorScheme.onSecondaryContainer
+                      : theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

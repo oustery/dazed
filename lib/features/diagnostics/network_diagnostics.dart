@@ -350,9 +350,9 @@ class _NetworkDiagnosticsDialogState
                 '${s.diagLastError}: ${widget.lastError}',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.outline,
-                  fontFamily: 'monospace',
-                  // R-19: размер моноширинного текста — токен, не литерал.
-                  fontSize: Ds.fontMono,
+                  // R-19/v0.1.21: моно-семейство и размер — токены.
+                  fontFamily: Ds.fontMono,
+                  fontSize: Ds.monoFontSize,
                 ),
               ),
             ],

@@ -32,9 +32,8 @@ double morphFabWidth(
 /// MorphingFab (раздел 6.8 аудита, волна 3): главное контекстное
 /// действие с морфом размера и подписи на пружине 300 мс.
 ///
-/// Форма — стадион (MD3: FAB полностью скруглён, радиус = высота/2);
-/// прежде был фирменный squircle 20 — от платформенного стандарта
-/// читалось как «неправильное скругление».
+/// Форма — радиус 16 по спеке CloudBox (extended FAB = md; прежде был
+/// фирменный squircle 20, читавшийся как «неправильное скругление»).
 ///
 /// Состояния: visible/hidden (поиск, пустая библиотека; в мультивыборе
 /// панель действий и FAB меняются ролями), loading (внутренний спиннер
@@ -145,9 +144,11 @@ class _MorphingFabState extends State<MorphingFab>
           if (presence <= 0) return const SizedBox.shrink();
 
           final morph = _morph.value.clamp(0.0, 1.0);
-          // MD3: FAB полностью скруглён — стадион при любой ширине
-          // (свёрнутый 56×56 — круг, extended — пилюля).
-          const border = StadiumBorder();
+          // Спека CloudBox: extended FAB — радиус 16 (md), не стадион
+          // (скриншоты отзыва — источник истины).
+          final border = RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(Ds.r16),
+          );
           final width = lerpDouble(
             Ds.fabExtent,
             _extendedWidth(context, labelStyle),

@@ -79,7 +79,7 @@ void main() {
     expect(find.text('Это не похоже на публичную ссылку облака'), findsNothing);
   });
 
-  testWidgets('мусорный ввод: ошибка в error-цвете, кнопка disabled', (
+  testWidgets('мусорный ввод: ошибка в error-цвете, баннера нет', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({'app.language': 'ru'});
@@ -106,8 +106,10 @@ void main() {
     final errorText = tester.widget<Text>(errorFinder);
     expect(errorText.style?.color, theme.colorScheme.error);
 
-    // Кнопка disabled при невалидном вводе — и не выходит за экран.
-    final buttonRect = tester.getRect(find.text('Открыть содержимое'));
-    expect(buttonRect.right, lessThanOrEqualTo(480));
+    // v0.1.21 (макет CloudBox): баннер с кнопкой «Открыть содержимое»
+    // показывается только для валидной ссылки — при мусорном вводе его
+    // нет вовсе (прежде кнопка висела disabled и выходила за экран).
+    expect(find.text('Открыть содержимое'), findsNothing);
+    expect(find.byType(FilledButton), findsNothing);
   });
 }

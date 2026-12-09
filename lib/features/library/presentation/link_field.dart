@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/security/url_guard.dart';
+import '../../../design_system/tokens.dart';
 import '../../../providers/registry.dart';
 import '../../settings/application/settings_controller.dart';
 
@@ -94,6 +95,13 @@ class _LinkFieldState extends ConsumerState<LinkField> {
     final s = ref.watch(stringsProvider);
     final theme = Theme.of(context);
     final hasText = _controller.text.trim().isNotEmpty;
+    // Спека CloudBox: URL — моно-шрифт (Spline Sans Mono), бейдж
+    // провайдера переносится в баннер под полем (fixes: правый край).
+    final monoStyle = theme.textTheme.bodyMedium?.copyWith(
+      fontFamily: Ds.fontMono,
+      fontSize: Ds.monoFontSize,
+      letterSpacing: 0,
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -108,24 +116,32 @@ class _LinkFieldState extends ConsumerState<LinkField> {
           textInputAction: TextInputAction.go,
           onSubmitted: (_) => _submit(),
           onChanged: _onChanged,
+          style: monoStyle,
           decoration: InputDecoration(
             hintText: s.libLinkHint,
-            prefixIcon: const Icon(Icons.link_outlined),
+            hintStyle: monoStyle?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            prefixIcon: Icon(
+              Icons.link_outlined,
+              size: 20,
+              color: theme.colorScheme.primary,
+            ),
+            prefixIconConstraints: const BoxConstraints(minWidth: 44),
             isDense: true,
-            // Форма поля — из InputDecorationTheme (r12): единственная
-            // форма ввода во всём приложении (прежде был локальный r24).
+            // Форма поля — из InputDecorationTheme (r16, outlined).
             suffixIcon: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 IconButton(
                   tooltip: s.libLinkPaste,
-                  icon: const Icon(Icons.content_paste_outlined),
+                  icon: const Icon(Icons.content_paste_outlined, size: 20),
                   onPressed: _paste,
                 ),
                 if (hasText)
                   IconButton(
                     tooltip: s.selExit,
-                    icon: const Icon(Icons.close_outlined),
+                    icon: const Icon(Icons.close_outlined, size: 20),
                     onPressed: () {
                       _controller.clear();
                       setState(() => _target = null);
@@ -135,6 +151,56 @@ class _LinkFieldState extends ConsumerState<LinkField> {
             ),
           ),
         ),
+        // Баннер валидной ссылки (макет CloudBox): провайдер + состояние
+        // + пилюля «Открыть содержимое» на всю ширину карточки.
+        if (hasText && _target != null) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.all(Ds.s12),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainer,
+              borderRadius: BorderRadius.circular(Ds.r16),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.check_circle,
+                      size: 20,
+                      color: _successColor(theme),
+                    ),
+                    const SizedBox(width: Ds.s8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(switch (_target!.provider) {
+                            ProviderId.yandexDisk => s.providerYandex,
+                            ProviderId.mailCloud => s.providerMail,
+                          }, style: theme.textTheme.titleSmall),
+                          Text(
+                            s.libLinkReady,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: Ds.s12),
+                FilledButton.icon(
+                  onPressed: _submit,
+                  icon: const Icon(Icons.arrow_forward_outlined, size: 18),
+                  label: Text(s.libLinkOpen),
+                ),
+              ],
+            ),
+          ),
+        ],
         // Подсказка-пример в пустом поле (аудит видео: прежде тут висела
         // «ошибка валидации» без ввода — поле выглядело сломанным).
         if (!hasText && !_focus.hasFocus) ...[
@@ -146,50 +212,21 @@ class _LinkFieldState extends ConsumerState<LinkField> {
             ),
           ),
         ],
-        if (hasText) ...[
-          const SizedBox(height: 8),
-          // Wrap вместо Row (баг по видео): строка с провайдером и
-          // кнопкой «Открыть содержимое» не помещалась в ширину экрана
-          // на 480 dp — кнопка вылетала за правый край. Wrap переносит
-          // кнопку на вторую строку, spacing — вместо рукописных
-          // SizedBox'ов.
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (_target != null) ...[
-                Icon(
-                  Icons.check_circle_outline,
-                  size: 18,
-                  color: theme.colorScheme.primary,
-                ),
-                Text(switch (_target!.provider) {
-                  ProviderId.yandexDisk => s.providerYandex,
-                  ProviderId.mailCloud => s.providerMail,
-                }, style: theme.textTheme.labelLarge),
-                Text(
-                  _target!.kind == LinkKind.file ? s.fileKind : s.folderName,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ] else
-                Text(
-                  s.libLinkInvalid,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.error,
-                  ),
-                ),
-              FilledButton.icon(
-                icon: const Icon(Icons.arrow_forward_outlined, size: 18),
-                label: Text(s.libLinkOpen),
-                onPressed: _target != null ? _submit : null,
-              ),
-            ],
+        if (hasText && _target == null) ...[
+          const SizedBox(height: 4),
+          Text(
+            s.libLinkInvalid,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.error,
+            ),
           ),
         ],
       ],
     );
   }
+
+  /// Семантический успех (спека: success #8CD790 в тёмной теме) —
+  /// только для «ссылка распознана», не как декор.
+  Color _successColor(ThemeData theme) =>
+      theme.brightness == Brightness.dark ? Ds.successDark : Ds.successLight;
 }

@@ -47,6 +47,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   String _query = '';
   Timer? _searchDebounce;
 
+  /// Фильтр сохранённых источников (макет CloudBox: чипы «Все /
+  /// Избранное / Mail.ru / Яндекс Диск»).
+  _SourceFilter _filter = _SourceFilter.all;
+
   /// Контент прокручен под шапкой — стекло включается (М3 «surface on
   /// scroll»: шапка честно показывает, что под ней есть контент).
   bool _scrolled = false;
@@ -233,24 +237,56 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             final sources = state.sources
                 .where(
                   (src) =>
-                      _query.isEmpty ||
-                      matchesSearchQuery(src.title, _query) ||
-                      matchesSearchQuery(src.note, _query),
+                      (_query.isEmpty ||
+                          matchesSearchQuery(src.title, _query) ||
+                          matchesSearchQuery(src.note, _query)) &&
+                      _filter.matches(src),
                 )
                 .toList(growable: false);
+            final theme = Theme.of(context);
+            final textTheme = theme.textTheme;
+            final colorScheme = theme.colorScheme;
 
             final prefs = ref.watch(sharedPreferencesProvider);
             final cardDone =
                 _cardDismissed ||
                 (prefs.getBool('onboarding.card.done') ?? false);
 
-            // v0.1.16 (волна 1): поле приёма ссылки — на главном экране.
+            // Макет CloudBox: лейбл-строка над полем приёма ссылки.
+            // Быстрое открытие (v0.1.21): валидная ссылка открывает папку
+            // сразу — как «Открыть содержимое» в макете.
             final linkField = SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: LinkField(
-                  onSubmit: (url) =>
-                      context.push('/add?url=${Uri.encodeComponent(url)}'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            s.quickOpenLabel,
+                            style: textTheme.labelMedium?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: Ds.s8),
+                        Text(
+                          s.quickOpenNoAccount,
+                          style: textTheme.labelSmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: Ds.s8),
+                    LinkField(onSubmit: _quickOpen),
+                  ],
                 ),
               ),
             );
@@ -319,24 +355,82 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     headerSliver(),
                     linkField,
                     offlineSliver,
+                    // Заголовок секции + счётчик (макет CloudBox:
+                    // пилюля surface-container-highest, mono-sm).
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                        child: TextField(
-                          decoration: InputDecoration(
-                            hintText: s.searchSourcesHint,
-                            prefixIcon: const Icon(Icons.search_outlined),
-                            isDense: true,
-                            suffixIcon: _query.isEmpty
-                                ? null
-                                : IconButton(
-                                    tooltip: s.clearSearchTooltip,
-                                    icon: const Icon(Icons.close_outlined),
-                                    onPressed: () =>
-                                        setState(() => _query = ''),
-                                  ),
-                          ),
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                s.savedSourcesTitle,
+                                style: textTheme.titleLarge,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: Ds.s8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: Ds.s8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colorScheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(
+                                  Ds.minTouchTarget,
+                                ),
+                              ),
+                              child: Text(
+                                '${state.sources.length}',
+                                style: textTheme.bodySmall?.copyWith(
+                                  fontFamily: Ds.fontMono,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    // Поиск-пилюля (спека: rounded-full, container-high).
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                        child: DazedSearchBar(
+                          hint: s.searchSourcesHint,
                           onChanged: _onSearchChanged,
+                          suffix: _query.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: s.clearSearchTooltip,
+                                  icon: const Icon(
+                                    Icons.close_outlined,
+                                    size: 20,
+                                  ),
+                                  onPressed: () => setState(() => _query = ''),
+                                ),
+                        ),
+                      ),
+                    ),
+                    // Фильтр-чипы (макет: Все / Избранное / провайдеры).
+                    SliverToBoxAdapter(
+                      child: SizedBox(
+                        height: 44,
+                        child: ListView(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          scrollDirection: Axis.horizontal,
+                          children: [
+                            for (final filter in _SourceFilter.values) ...[
+                              DazedFilterChip(
+                                label: filter.label(s),
+                                selected: _filter == filter,
+                                onTap: () => setState(() => _filter = filter),
+                              ),
+                              const SizedBox(width: Ds.s8),
+                            ],
+                          ],
                         ),
                       ),
                     ),
@@ -376,7 +470,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             ),
                           )
                         : SliverPadding(
-                            padding: const EdgeInsets.only(bottom: 96, top: 4),
+                            padding: const EdgeInsets.only(
+                              bottom: 96,
+                              top: Ds.s12,
+                            ),
                             sliver: SliverList(
                               delegate: SliverChildBuilderDelegate(
                                 (context, index) =>
@@ -456,6 +553,50 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       SnackBar(content: Text(ref.read(stringsProvider).libraryRefreshed)),
     );
   }
+
+  /// Быстрое открытие по ссылке (макет CloudBox, кнопка «Открыть
+  /// содержимое»): валидная ссылка открывает папку сразу. Если источник
+  /// уже в библиотеке — открываем существующий; иначе добавляем без
+  /// формы (поток совпадает с add_link_screen: add → folder).
+  Future<void> _quickOpen(String url) async {
+    final result = await ref
+        .read(libraryControllerProvider.notifier)
+        .add(rawUrl: url, title: '', note: '', allowDuplicate: false);
+    if (!mounted) return;
+    String? sourceId;
+    if (result case AddOk(:final source)) {
+      sourceId = source.id;
+    } else if (result case AddDuplicate(:final existing)) {
+      sourceId = existing.id;
+    }
+    if (sourceId != null) {
+      // Открытая ссылкой папка отмечается «недавно открытой».
+      ref.read(libraryControllerProvider.notifier).markOpened(sourceId);
+      context.go('/folder/$sourceId');
+      return;
+    }
+    // Форма добавления покажет конкретную ошибку валидации.
+    context.push('/add?url=${Uri.encodeComponent(url)}');
+  }
+}
+
+/// Фильтр сохранённых источников (макет CloudBox: чипы над списком).
+enum _SourceFilter { all, favorites, mailCloud, yandexDisk }
+
+extension _SourceFilterX on _SourceFilter {
+  String label(Strings s) => switch (this) {
+    _SourceFilter.all => s.filterAll,
+    _SourceFilter.favorites => s.favoritesSection,
+    _SourceFilter.mailCloud => s.providerMail,
+    _SourceFilter.yandexDisk => s.providerYandex,
+  };
+
+  bool matches(LinkSource source) => switch (this) {
+    _SourceFilter.all => true,
+    _SourceFilter.favorites => source.favorite,
+    _SourceFilter.mailCloud => source.provider == ProviderId.mailCloud,
+    _SourceFilter.yandexDisk => source.provider == ProviderId.yandexDisk,
+  };
 }
 
 class _SourceCard extends ConsumerWidget {
@@ -481,9 +622,11 @@ class _SourceCard extends ConsumerWidget {
         ? s.neverOpened
         : '${s.lastOpened}: ${s.fmtDateTime(source.lastOpenedAt!.toLocal())}';
 
+    // Карточка источника по макету CloudBox: плитка папки 44×44 (r12),
+    // заголовок + «Открыто: …» (tabular-nums), звезда/меню, чипы снизу.
     return Card(
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(Ds.r16),
         onTap: source.isRootFile
             ? () => _openRoot(context, ref, s)
             : () {
@@ -493,125 +636,143 @@ class _SourceCard extends ConsumerWidget {
                 context.push('/folder/${source.id}');
               },
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-          child: ListTile(
-            leading: CircleAvatar(
-              backgroundColor: theme.colorScheme.secondaryContainer,
-              child: Icon(
-                source.isRootFile
-                    ? Icons.insert_drive_file_outlined
-                    : Icons.folder_outlined,
-                color: theme.colorScheme.onSecondaryContainer,
-              ),
-            ),
-            title: Text(
-              source.title.isEmpty ? s.folderName : source.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            subtitle: compact
-                ? Text(
-                    providerName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (source.note.isNotEmpty)
+          padding: const EdgeInsets.all(Ds.s16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Плитка: избранное — folder_special на secondary-
+                  // container, обычное — folder на primary-container.
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: source.favorite
+                          ? theme.colorScheme.secondaryContainer
+                          : theme.colorScheme.primaryContainer,
+                      borderRadius: BorderRadius.circular(Ds.r12),
+                    ),
+                    child: Icon(
+                      source.isRootFile
+                          ? Icons.insert_drive_file_outlined
+                          : source.favorite
+                          ? Icons.folder_special_outlined
+                          : Icons.folder_outlined,
+                      size: 24,
+                      color: source.favorite
+                          ? theme.colorScheme.onSecondaryContainer
+                          : theme.colorScheme.onPrimaryContainer,
+                    ),
+                  ),
+                  const SizedBox(width: Ds.s12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          source.note,
+                          source.title.isEmpty ? s.folderName : source.title,
+                          style: theme.textTheme.titleMedium,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall,
                         ),
-                      const SizedBox(height: 4),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        children: [
-                          TagChip(label: providerName),
-                          if (source.provider == ProviderId.mailCloud)
-                            TagChip(
-                              label: s.tagExperimental,
-                              icon: Icons.science_outlined,
-                            ),
-                          if (source.favorite)
-                            TagChip(
-                              label: s.favoritesSection,
-                              icon: Icons.star_outlined,
-                            ),
-                        ],
+                        const SizedBox(height: 2),
+                        Text(
+                          compact ? providerName : lastOpened,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: Ds.s4),
+                  IconButton(
+                    tooltip: s.favoritesSection,
+                    icon: AnimatedSwitcher(
+                      duration: Ds.animFast,
+                      transitionBuilder: (child, anim) => ScaleTransition(
+                        scale: Tween<double>(begin: 0.6, end: 1.0).animate(
+                          CurvedAnimation(parent: anim, curve: Ds.easeOut),
+                        ),
+                        child: FadeTransition(opacity: anim, child: child),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        lastOpened,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.outline,
+                      child: Icon(
+                        source.favorite
+                            ? Icons.star_rounded
+                            : Icons.star_outline_rounded,
+                        key: ValueKey(source.favorite),
+                        color: source.favorite
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      ref
+                          .read(libraryControllerProvider.notifier)
+                          .toggleFavorite(source.id);
+                    },
+                  ),
+                  PopupMenuButton<String>(
+                    onSelected: (value) async {
+                      if (value == 'delete') {
+                        await _confirmDelete(context, ref, s);
+                      } else if (value == 'provider') {
+                        await _openAtProvider();
+                      }
+                    },
+                    itemBuilder: (context) => [
+                      PopupMenuItem(
+                        value: 'provider',
+                        child: ListTile(
+                          dense: true,
+                          leading: const Icon(Icons.open_in_new_outlined),
+                          title: Text(s.openProviderPage),
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'delete',
+                        child: ListTile(
+                          dense: true,
+                          leading: const Icon(Icons.delete_outline),
+                          title: Text(s.delete),
                         ),
                       ),
                     ],
                   ),
-            isThreeLine: !compact,
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  tooltip: s.favoritesSection,
-                  icon: AnimatedSwitcher(
-                    duration: Ds.animFast,
-                    transitionBuilder: (child, anim) => ScaleTransition(
-                      scale: Tween<double>(begin: 0.6, end: 1.0).animate(
-                        CurvedAnimation(parent: anim, curve: Ds.easeOut),
-                      ),
-                      child: FadeTransition(opacity: anim, child: child),
+                ],
+              ),
+              const SizedBox(height: Ds.s12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  TagChip(label: providerName),
+                  if (source.provider == ProviderId.mailCloud)
+                    TagChip(
+                      label: s.tagExperimental,
+                      icon: Icons.science_outlined,
+                      color: theme.colorScheme.surfaceContainerHighest,
                     ),
-                    child: Icon(
-                      source.favorite
-                          ? Icons.star_rounded
-                          : Icons.star_outline_rounded,
-                      key: ValueKey(source.favorite),
-                      color: source.favorite
-                          ? theme.colorScheme.primary
-                          : theme.colorScheme.outline,
-                    ),
+                ],
+              ),
+              if (!compact && source.note.isNotEmpty) ...[
+                const SizedBox(height: Ds.s8),
+                Text(
+                  source.note,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
-                  onPressed: () {
-                    HapticFeedback.selectionClick();
-                    ref
-                        .read(libraryControllerProvider.notifier)
-                        .toggleFavorite(source.id);
-                  },
-                ),
-                PopupMenuButton<String>(
-                  onSelected: (value) async {
-                    if (value == 'delete') {
-                      await _confirmDelete(context, ref, s);
-                    } else if (value == 'provider') {
-                      await _openAtProvider();
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                      value: 'provider',
-                      child: ListTile(
-                        dense: true,
-                        leading: const Icon(Icons.open_in_new_outlined),
-                        title: Text(s.openProviderPage),
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'delete',
-                      child: ListTile(
-                        dense: true,
-                        leading: const Icon(Icons.delete_outline),
-                        title: Text(s.delete),
-                      ),
-                    ),
-                  ],
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
-            ),
+            ],
           ),
         ),
       ),

@@ -53,13 +53,13 @@ void main() {
     expect(find.text('Яндекс Диск'), findsOneWidget);
   });
 
-  testWidgets('невалидная ссылка: кнопка отключена и текст ошибки', (
+  testWidgets('невалидная ссылка: баннера нет, есть текст ошибки', (
     tester,
   ) async {
     await pumpField(tester);
     await typeUrl(tester, 'https://example.com/page');
-    final button = tester.widget<FilledButton>(find.byType(FilledButton));
-    expect(button.onPressed, isNull);
+    // v0.1.21 (макет CloudBox): кнопка-баннер только для валидных ссылок.
+    expect(find.byType(FilledButton), findsNothing);
     expect(
       find.text('Это не похоже на публичную ссылку облака'),
       findsOneWidget,

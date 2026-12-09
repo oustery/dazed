@@ -159,10 +159,11 @@ void main() {
     expect(ru.format(512), '512 Б');
   });
 
-  test('Темы Quiet Orbit строятся для обеих схем', () {
+  test('Темы CloudBox M3 строятся для обеих схем', () {
     expect(buildLightTheme().brightness, Brightness.light);
     expect(buildDarkTheme().brightness, Brightness.dark);
-    expect(buildDarkTheme().colorScheme.surface, const Color(0xFF111318));
+    // Тёмная поверхность спеки CloudBox: #0E0E12.
+    expect(buildDarkTheme().colorScheme.surface, const Color(0xFF0E0E12));
     expect(buildLightTheme().useMaterial3, isTrue);
   });
 }

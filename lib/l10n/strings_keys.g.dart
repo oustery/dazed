@@ -104,6 +104,10 @@ mixin StringsKeysMixin {
   String get libLinkPaste => get('libLinkPaste');
   String get libLinkOpen => get('libLinkOpen');
   String get libLinkInvalid => get('libLinkInvalid');
+  String get libLinkReady => get('libLinkReady');
+  String get quickOpenLabel => get('quickOpenLabel');
+  String get quickOpenNoAccount => get('quickOpenNoAccount');
+  String get savedSourcesTitle => get('savedSourcesTitle');
   String get selEnter => get('selEnter');
   String get selTitle => get('selTitle');
   String get selDownload => get('selDownload');

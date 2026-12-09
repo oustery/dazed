@@ -3,20 +3,24 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
-/// Семантические токены дизайн-системы «Quiet Orbit» (раздел 4 плана).
+/// Семантические токены дизайн-системы «CloudBox M3»
+/// (спека upload/cloudbox_m3_design_system.md, волна «CloudBox»).
 ///
-/// Шаг сетки 4 dp: 4/8/12/16/24/32; радиусы 8/12/16/24.
-/// Стартовый seed #6878E8; тёмная поверхность #111318.
+/// Шаг сетки 4 dp: 4/8/12/16/24/32; радиусы спеки: sm 8 (чипы/бейджи),
+/// DEFAULT 12 (миниатюры), md 16 (карточки/extended FAB), xl 28 (диалоги),
+/// full — стадион (кнопки, поиск, пилюли). Палитра — точные значения
+/// спеки; светлая тема — тональная производная (scripts/compute_light_palette.py).
 abstract final class Ds {
-  // Цвет бренда
-  static const Color seed = Color(0xFF6878E8);
-  static const Color darkSurface = Color(0xFF111318);
-  static const Color darkSurfaceContainer = Color(0xFF1D2026);
-  static const Color lightSurfaceContainer = Color(0xFFF1F2F8);
+  // Семейства шрифтов (pubspec: assets/fonts).
+  static const String fontHeadline = 'RedHatDisplay';
+  static const String fontBody = 'Commissioner';
+  static const String fontMono = 'SplineSansMono';
 
-  // Успех/ошибка — только семантика, не декор
-  static const Color successDark = Color(0xFF7BD8A8);
-  static const Color successLight = Color(0xFF1E7A45);
+  // Успех/ошибка — только семантика, не декор (спека: success #8CD790).
+  static const Color successDark = Color(0xFF8CD790);
+  static const Color onSuccessDark = Color(0xFF0B3814);
+  static const Color successLight = Color(0xFF2B8D30);
+  static const Color onSuccessLight = Color(0xFFFFFFFF);
 
   // Шаг сетки 4 dp
   static const double s4 = 4;
@@ -26,11 +30,12 @@ abstract final class Ds {
   static const double s24 = 24;
   static const double s32 = 32;
 
-  // Радиусы
+  // Радиусы (шкала CloudBox: sm 8, DEFAULT 12, md 16, xl 28)
   static const double r8 = 8;
   static const double r12 = 12;
   static const double r16 = 16;
   static const double r24 = 24;
+  static const double r28 = 28;
 
   // Минимальная зона нажатия (доступность)
   static const double minTouchTarget = 48;
@@ -38,9 +43,8 @@ abstract final class Ds {
   // Волна 3 (раздел 6.8 аудита): минимальный размер FAB — 56×56 dp.
   static const double fabExtent = 56;
 
-  // R-19: моноширинный размер диагностики выведен в токен — прежде
-  // fontSize: 11 дублировался литералом в диалоге диагностики.
-  static const double fontMono = 11;
+  // R-19: моноширинный размер диагностики — по спеке mono-sm (12).
+  static const double monoFontSize = 12;
 
   // R-03: брейкпоинты адаптивной раскладки (Material window classes).
   // 600 dp — двухпанельная раскладка (NavigationRail), 840 dp — сетка

@@ -309,6 +309,7 @@ class _FolderScreenState extends ConsumerState<FolderScreen> {
         orElse: () => null,
       ),
       appBar: AppBar(
+        // Макет CloudBox: заголовок папки + подпись провайдера снизу.
         title: folder.when(
           loading: () => const SizedBox.shrink(),
           error: (_, _) => Text(s.errorTitle),
@@ -316,10 +317,28 @@ class _FolderScreenState extends ConsumerState<FolderScreen> {
               ? Text(
                   s.selTitle.replaceAll('{n}', '${state.selection.ids.length}'),
                 )
-              : Text(
-                  state.breadcrumbs.last.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      state.breadcrumbs.last.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).appBarTheme.titleTextStyle,
+                    ),
+                    Text(
+                      switch (state.source.provider) {
+                        ProviderId.yandexDisk => s.providerYandex,
+                        ProviderId.mailCloud => s.providerMail,
+                      },
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
         ),
         actions: folder.maybeWhen(
@@ -356,17 +375,36 @@ class _FolderScreenState extends ConsumerState<FolderScreen> {
                   state.items.where((i) => !i.isFolder).toList(),
                 ),
               ),
-              IconButton(
-                tooltip: state.isGridView ? s.listTooltip : s.gridTooltip,
-                icon: Icon(
-                  state.isGridView
-                      ? Icons.view_list_outlined
-                      : Icons.grid_view_outlined,
-                ),
-                onPressed: () => ref
-                    .read(folderControllerProvider(widget.sourceId).notifier)
-                    .toggleView(),
-              ),
+              // Тумблер вида (макет/скриншот): в режиме сетки иконка
+              // «список» внутри тонального круга (surface-container-
+              // highest), в списке — контурная иконка «сетка».
+              state.isGridView
+                  ? IconButton.filledTonal(
+                      tooltip: s.listTooltip,
+                      style: IconButton.styleFrom(
+                        backgroundColor: Theme.of(
+                          context,
+                        ).colorScheme.surfaceContainerHighest,
+                        foregroundColor: Theme.of(
+                          context,
+                        ).colorScheme.onSurface,
+                      ),
+                      icon: const Icon(Icons.view_list_outlined),
+                      onPressed: () => ref
+                          .read(
+                            folderControllerProvider(widget.sourceId).notifier,
+                          )
+                          .toggleView(),
+                    )
+                  : IconButton(
+                      tooltip: s.gridTooltip,
+                      icon: const Icon(Icons.grid_view_outlined),
+                      onPressed: () => ref
+                          .read(
+                            folderControllerProvider(widget.sourceId).notifier,
+                          )
+                          .toggleView(),
+                    ),
               // Волна 2: сортировка — bottom sheet вместо popup-меню.
               IconButton(
                 tooltip: s.sortSheetTitle,
@@ -562,29 +600,31 @@ class _FolderBodyState extends ConsumerState<_FolderBody> {
             ),
           ),
         ),
-        // Поиск в загруженной папке
+        // Поиск в загруженной папке — пилюля (спека CloudBox).
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-          child: TextField(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: DazedSearchBar(
+            hint: s.folderSearchHint,
             controller: widget.searchController,
             onChanged: controller.setQuery,
-            decoration: InputDecoration(
-              hintText: s.folderSearchHint,
-              prefixIcon: const Icon(Icons.search_outlined),
-              suffixIcon: IconButton(
-                icon: const Icon(Icons.info_outline),
-                tooltip: s.folderSearchScope,
-                onPressed: () {
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(SnackBar(content: Text(s.folderSearchScope)));
-                },
+            suffix: IconButton(
+              icon: Icon(
+                Icons.info_outline,
+                size: 20,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
+              tooltip: s.folderSearchScope,
+              onPressed: () {
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text(s.folderSearchScope)));
+              },
             ),
           ),
         ),
         // Волна 2 (аудит): счётчик загруженной части против полного
-        // размера папки — честный ответ «сколько уже доступно».
+        // размера папки — честный ответ «сколько уже доступно»; справа —
+        // чип активной сортировки (макет: secondary-container, swap_vert).
         if (state.items.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
@@ -592,8 +632,8 @@ class _FolderBodyState extends ConsumerState<_FolderBody> {
               children: [
                 Icon(
                   Icons.inventory_2_outlined,
-                  size: 14,
-                  color: Theme.of(context).colorScheme.outline,
+                  size: 16,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
                 const SizedBox(width: 6),
                 Text(
@@ -602,8 +642,50 @@ class _FolderBodyState extends ConsumerState<_FolderBody> {
                             .replaceAll('{n}', '${state.items.length}')
                             .replaceAll('{m}', '${state.total!}')
                       : s.shownCount.replaceAll('{n}', '${state.items.length}'),
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.outline,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const Spacer(),
+                InkWell(
+                  borderRadius: BorderRadius.circular(Ds.r8),
+                  onTap: () => showSortSheet(
+                    context,
+                    ref,
+                    widget.sourceId,
+                    state.sort,
+                    s,
+                  ),
+                  child: Container(
+                    height: 32,
+                    padding: const EdgeInsets.symmetric(horizontal: Ds.s12),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.secondaryContainer,
+                      borderRadius: BorderRadius.circular(Ds.r8),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.swap_vert_outlined,
+                          size: 16,
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onSecondaryContainer,
+                        ),
+                        const SizedBox(width: Ds.s4),
+                        Text(
+                          sortLabel(state.sort.field, s),
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSecondaryContainer,
+                              ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -713,9 +795,10 @@ class _FolderBodyState extends ConsumerState<_FolderBody> {
                       child: CircularProgressIndicator(strokeWidth: 2.5),
                     ),
                   )
-                : OutlinedButton(
+                : FilledButton.tonalIcon(
                     onPressed: () => controller.loadMore(),
-                    child: Text(s.loadMore),
+                    icon: const Icon(Icons.expand_more, size: 18),
+                    label: Text(s.loadMore),
                   ),
           ),
       ],
@@ -727,7 +810,7 @@ class _FolderBodyState extends ConsumerState<_FolderBody> {
       // Физика «всегда тянущаяся» — pull-to-refresh работает на коротком
       // списке тоже (R-16).
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
       itemCount: items.length,
       itemBuilder: (context, index) =>
           _ItemTile(item: items[index], sourceId: widget.sourceId),
@@ -735,14 +818,15 @@ class _FolderBodyState extends ConsumerState<_FolderBody> {
   }
 
   Widget _buildGrid(BuildContext context, List<CloudItem> items, Strings s) {
+    // Сетка макета CloudBox: 2 колонки на телефоне (max 200 dp), зазор 12.
     return GridView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 140,
+        maxCrossAxisExtent: 200,
         mainAxisSpacing: 12,
         crossAxisSpacing: 12,
-        childAspectRatio: 0.85,
+        childAspectRatio: 1.05,
       ),
       itemCount: items.length,
       itemBuilder: (context, index) => _ItemTile(
@@ -859,68 +943,155 @@ class _ItemTile extends ConsumerWidget {
           )
         : null;
 
-    if (compact) {
-      return Semantics(
-        button: true,
-        label: semanticsLabel,
-        onLongPressHint: '${s.semanticsDownload}: ${item.name}',
-        child: InkWell(
-          onTap: open,
-          onLongPress: onLongPress,
-          borderRadius: BorderRadius.circular(Ds.r12),
-          child: Stack(
-            children: [
-              Container(
-                margin: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(Ds.r12),
-                  border: selected
-                      ? Border.all(color: theme.colorScheme.primary, width: 2)
-                      : selecting
-                      ? Border.all(
-                          color: theme.colorScheme.outlineVariant,
-                          width: 1,
-                        )
-                      : null,
+    // Карточка файла по макету CloudBox: контейнер r16 на
+    // surface-container, превью r12 на surface-container-highest с
+    // чёрным mono-бейджем расширения (MP4/MOV), строка имени и meta
+    // с табличными цифрами, скачивание — кнопка 32 dp.
+    Widget tileCard({required bool listMode}) {
+      final extension = item.isFolder ? null : _extensionOf(item.name);
+      final metaRow = Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.name,
+                  style: theme.textTheme.titleSmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                padding: const EdgeInsets.all(2),
-                child: Column(
-                  children: [
-                    Expanded(
-                      // Единый радиус превью и заглушки (порядок форм MD3:
-                      // прежде превью — 8, заглушка — 12).
-                      child: item.previewUrl != null && !item.isFolder
-                          ? PreviewImage(
-                              url: item.previewUrl,
-                              borderRadius: BorderRadius.circular(Ds.r12),
-                            )
-                          : Container(
-                              decoration: BoxDecoration(
-                                color:
-                                    theme.colorScheme.surfaceContainerHighest,
-                                borderRadius: BorderRadius.circular(Ds.r12),
-                              ),
-                              child: Icon(
-                                _iconFor(item, kind),
-                                size: 36,
-                                color: theme.colorScheme.outline,
-                              ),
-                            ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      item.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelMedium,
-                    ),
-                  ],
+                const SizedBox(height: 2),
+                Text(
+                  item.isFolder ? s.folderName : _fileMeta(item, format, s),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: Ds.s4),
+          if (selecting && !item.isFolder)
+            const SizedBox(width: 32)
+          else if (item.isFolder)
+            Icon(
+              Icons.chevron_right_outlined,
+              size: 20,
+              color: theme.colorScheme.onSurfaceVariant,
+            )
+          else if (downloaded)
+            Icon(
+              Icons.check_circle_outline,
+              size: 20,
+              color: theme.colorScheme.primary,
+              semanticLabel: s.downloadedBadge,
+            )
+          else
+            IconButton(
+              tooltip: s.downloadFile,
+              icon: Icon(
+                Icons.download_outlined,
+                size: 18,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              padding: EdgeInsets.zero,
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                enqueueFiles(context, ref, sourceId, [item]);
+              },
+            ),
+        ],
+      );
+      final preview = Stack(
+        fit: StackFit.expand,
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(Ds.r12),
+            ),
+            alignment: Alignment.center,
+            child: item.previewUrl != null && !item.isFolder
+                ? PreviewImage(
+                    url: item.previewUrl,
+                    icon: _iconFor(item, kind),
+                    borderRadius: BorderRadius.circular(Ds.r12),
+                  )
+                : Icon(
+                    _iconFor(item, kind),
+                    size: listMode ? 48 : 32,
+                    color: theme.colorScheme.primary,
+                  ),
+          ),
+          if (extension != null)
+            Positioned(
+              bottom: 4,
+              right: 4,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Ds.s4,
+                  vertical: 1,
+                ),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerLowest.withValues(
+                    alpha: 0.8,
+                  ),
+                  borderRadius: BorderRadius.circular(Ds.r8),
+                ),
+                child: Text(
+                  extension,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontFamily: Ds.fontMono,
+                    letterSpacing: 0,
+                    color: theme.colorScheme.onSurface,
+                  ),
                 ),
               ),
-              ?selectionMark,
-            ],
-          ),
+            ),
+          ?selectionMark,
+        ],
+      );
+      return Container(
+        margin: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainer,
+          borderRadius: BorderRadius.circular(Ds.r16),
+          border: selected
+              ? Border.all(color: theme.colorScheme.primary, width: 2)
+              : selecting
+              ? Border.all(color: theme.colorScheme.outlineVariant, width: 1)
+              : null,
         ),
+        padding: const EdgeInsets.all(Ds.s8),
+        child: listMode
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AspectRatio(aspectRatio: 16 / 9, child: preview),
+                  const SizedBox(height: Ds.s8),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Ds.s4),
+                    child: metaRow,
+                  ),
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: preview),
+                  const SizedBox(height: Ds.s8),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Ds.s4),
+                    child: metaRow,
+                  ),
+                ],
+              ),
       );
     }
 
@@ -928,63 +1099,22 @@ class _ItemTile extends ConsumerWidget {
       button: true,
       label: semanticsLabel,
       onLongPressHint: '${s.semanticsDownload}: ${item.name}',
-      child: Card(
-        child: ListTile(
-          onTap: open,
-          onLongPress: onLongPress,
-          title: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(
-            item.isFolder ? (s.folderName) : _fileMeta(item, format, s),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          leading: selecting && !item.isFolder
-              ? Icon(
-                  selected ? Icons.check_circle : Icons.radio_button_unchecked,
-                  color: selected
-                      ? theme.colorScheme.primary
-                      : theme.colorScheme.outline,
-                  size: 28,
-                )
-              : !item.isFolder && item.previewUrl != null
-              ? SizedBox(
-                  width: 44,
-                  height: 44,
-                  child: PreviewImage(
-                    url: item.previewUrl,
-                    icon: _iconFor(item, kind),
-                    // Единый радиус превью с сеткой (MD3 extra-small 12).
-                    borderRadius: BorderRadius.circular(Ds.r12),
-                  ),
-                )
-              : CircleAvatar(
-                  backgroundColor: theme.colorScheme.secondaryContainer,
-                  child: Icon(
-                    _iconFor(item, kind),
-                    color: theme.colorScheme.onSecondaryContainer,
-                  ),
-                ),
-          trailing: selecting && !item.isFolder
-              ? null
-              : item.isFolder
-              ? const Icon(Icons.chevron_right_outlined)
-              : downloaded
-              ? Icon(
-                  Icons.check_circle_outline,
-                  color: theme.colorScheme.primary,
-                  semanticLabel: s.downloadedBadge,
-                )
-              : IconButton(
-                  tooltip: s.downloadFile,
-                  icon: const Icon(Icons.download_outlined),
-                  onPressed: () {
-                    HapticFeedback.selectionClick();
-                    enqueueFiles(context, ref, sourceId, [item]);
-                  },
-                ),
-        ),
+      child: InkWell(
+        onTap: open,
+        onLongPress: onLongPress,
+        borderRadius: BorderRadius.circular(Ds.r16),
+        child: tileCard(listMode: !compact),
       ),
     );
+  }
+
+  /// Расширение файла для бейджа превью (MP4/MOV/JPG); без расширения
+  /// или длиннее 4 знаков — бейджа нет.
+  String? _extensionOf(String name) {
+    final dot = name.lastIndexOf('.');
+    if (dot <= 0 || dot == name.length - 1) return null;
+    final ext = name.substring(dot + 1).toUpperCase();
+    return ext.length <= 4 ? ext : null;
   }
 
   String _fileMeta(CloudItem item, FileSizeFormat format, Strings s) {

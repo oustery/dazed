@@ -1,6 +1,59 @@
 # CHANGELOG
 
-## v0.1.20 — форма FAB и порядок форм (скилл ui-ux-pro-max)
+## v0.1.21 — редизайн «CloudBox M3» по скриншотам и спеке
+Источник: 3 скриншота целевого дизайна + cloudbox_m3_design_system.md +
+2 HTML-макета (библиотека, папка «500»). Макеты — источник скриншотов
+(данные совпадают 1:1), взяты как эталон.
+
+### Цвет и типографика
+- Палитра заменена на точные токены CloudBox M3: тёмная тема — спека
+  1:1 (#0E0E12 поверхности, primary #C3C3EE, containers #4E4F74 /
+  #393A4D, success #8CD790), светлая — тональная производная тех же
+  hue (primary = inverse-primary спеки #5B5C81, surface = #FCF8FE);
+  контраст всех пар AA проверяется contrast_test.
+- Шрифты спеки встроены (assets/fonts, OFL): Red Hat Display —
+  заголовки (кириллица — через fallback Commissioner: у RHD её нет),
+  Commissioner — UI/текст, Spline Sans Mono — URL, счётчики, бейджи;
+  textTheme по таблице спеки (headline 28/22, title 20/16/14,
+  tabular-nums на числах).
+
+### Формы
+- Extended FAB — радиус 16 (md) по спеке/скриншотам (в v0.1.20 был
+  стадион по дефолту M3); тема FAB синхронизирована.
+- Кнопки-пилюли (FilledButton/Outlined) — стадион; чипы и бейджи — 8;
+  миниатюры — 12; карточки — 16; диалоги — 28 на surface-container-highest.
+- Поле ссылки — outlined r16: бордер primary/60, фокус — primary,
+  URL набран Spline Sans Mono на surface-container-high.
+
+### Библиотека (структура макета)
+- Лейбл-строка «Быстрое открытие по ссылке / Без аккаунта».
+- Баннер валидной ссылки: зелёная галочка success, провайдер,
+  «Публичная папка готова к просмотру» и пилюля «Открыть содержимое»
+  на всю ширину. Быстрое открытие: валидная ссылка открывает папку
+  сразу (add → folder; дубль — открывает существующий).
+- Секция «Сохранённые источники» с mono-счётчиком; поиск-пилюля;
+  фильтр-чипы «Все / Избранное / Облако Mail.ru / Яндекс Диск».
+- Карточка источника: плитка 44×44 r12 (folder / folder_special у
+  избранного на primary/secondary container), «Открыто: …» табличными
+  цифрами, чипы r8 («Экспериментально» — surface-container-highest).
+
+### Папка
+- App bar: заголовок + подпись провайдера; тумблер вида — иконка в
+  тональном круге (surface-container-highest) в режиме сетки.
+- Строка «Показано: N» (tabular) + чип сортировки (secondary-container,
+  swap_vert) — открывает тот же sort sheet.
+- Карточки файлов: контейнер r16, превью r12 на surface-container-
+  highest с иконкой primary, чёрный mono-бейдж расширения (MP4/MOV),
+  имя title-small, meta tabular, скачивание 32 dp; сетка — 2 колонки.
+- «Загрузить ещё» — пилюля secondary-container с expand_more.
+
+### Прочее
+- Словарь: +6 ключей (libLinkReady, quickOpenLabel, quickOpenNoAccount,
+  savedSourcesTitle); mono-размер диагностики — токен monoFontSize 12.
+- Тесты: форма FAB r16, баннер только при валидной ссылке, темы
+  CloudBox в smoke; полный набор 311/311, analyze 0, cspell 0.
+
+## v0.1.20 — форма FAB и порядок форм (скилл ui-ux-pro-max) — форма FAB и порядок форм (скилл ui-ux-pro-max)
 Источник: отзыв пользователя «у FAB неправильное скругление» + правила
 скилла ui-ux-pro-max (SKILL.md, pro-rules.md, quick-reference.md;
 поиск по базам: flutter — 0 результатов, ux — touch-target 48dp).
