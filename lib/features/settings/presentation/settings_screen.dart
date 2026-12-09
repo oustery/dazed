@@ -27,11 +27,24 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  // R-17: поле адреса собственного DoH-эндпоинта.
-  late final TextEditingController _dohUrlController = TextEditingController(
-    text: ref.read(settingsControllerProvider).dohCustomUrl,
-  );
+  // v0.1.15: инициализация перенесена из late final-инициализатора в
+  // initState. Прежний вариант (late final ... = TextEditingController(
+  // text: ref.read(...))) создавал контроллер в момент ПЕРВОГО обращения
+  // к полю; если пользователь ни разу не открыл ветку «Свой» DoH, первым
+  // обращением было dispose() экрана — и ref.read выполнялся на уже
+  // disposed-элементе («Cannot use ref after the widget was disposed»,
+  // 4× в полевом логе v0.1.14: #61/#82/#128/#168, каждый раз после
+  // закрытия настроек). В initState ref доступен по контракту Riverpod.
+  late final TextEditingController _dohUrlController;
   bool _dohUrlValid = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _dohUrlController = TextEditingController(
+      text: ref.read(settingsControllerProvider).dohCustomUrl,
+    );
+  }
 
   @override
   void dispose() {

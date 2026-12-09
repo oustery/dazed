@@ -27,6 +27,27 @@ typedef ConnectIpv4FirstFactory =
       int? proxyPort,
     );
 
+/// v0.1.15: TLS — обязанность фабрики, а не HttpClient.
+///
+/// Корневая причина mail-edge-400 (полевые логи v0.1.10–v0.1.14, тело 400
+/// из v0.1.14: «The plain HTTP request was sent to HTTPS port»):
+/// dart:io HttpClient при установленной connectionFactory использует
+/// сокет фабрики КАК ЕСТЬ — TLS выполняется только в дефолтной ветке
+/// (SecureSocket.startConnect) и в прокси-туннеле (createProxyTunnel).
+/// Наша фабрика возвращала plain-сокет (Socket.startConnect), и весь
+/// HTTPS приложения уходил открытым текстом на 443. Провайдерские края
+/// реагировали по-разному: nginx Облака Mail.ru отвечал стандартной
+/// страницей «400 plain HTTP to HTTPS port» (HTTP-ответ, не транспортный
+/// сбой — TransportFallback не переключался, клиент навсегда оставался
+/// на фабрике), а GitHub/Яндекс рвали соединение (транспортный сбой,
+/// фоллбек на простой клиент «самоисцелял» их). Отсюда картина полевого
+/// лога: обновления работают, Облако — стабильно 400.
+///
+/// Фикс: для https-URI фабрика сама поднимает TLS (SecureSocket.secure
+/// над plain-сокетом, SNI по имени хоста, ConnectionTask.fromSocket).
+/// DoH, IPv4-first и бюджет на адрес не меняются. Для http — как прежде
+/// plain. При прокси (в приложении не используется) — plain к прокси:
+/// HttpClient сам поднимет TLS туннелем над сокетом фабрики.
 Future<ConnectionTask<Socket>> connectIpv4First(
   Uri url,
   String? proxyHost,
@@ -40,7 +61,8 @@ Future<ConnectionTask<Socket>> connectIpv4First(
   final effectivePort = (port == 0)
       ? (url.scheme.toLowerCase() == 'https' ? 443 : 80)
       : port;
-  return connectHostIpv4First(host, effectivePort);
+  final secure = url.scheme.toLowerCase() == 'https' && proxyHost == null;
+  return connectHostIpv4First(host, effectivePort, secure: secure);
 }
 
 /// Итог разрешения имени: публичные адреса в порядке подключения (IPv4
@@ -132,6 +154,7 @@ Future<HostAddresses> _systemAsync(
 Future<ConnectionTask<Socket>> connectHostIpv4First(
   String host,
   int port, {
+  bool secure = false,
   DohResolver? doh,
   Duration addressBudget = const Duration(seconds: 8),
 }) async {
@@ -146,7 +169,15 @@ Future<ConnectionTask<Socket>> connectHostIpv4First(
     throw SocketException('DNS не вернул публичных адресов для $host');
   }
 
-  return connectToAddresses(addresses, port, addressBudget: addressBudget);
+  return connectToAddresses(
+    addresses,
+    port,
+    secure: secure,
+    // Имя для SNI: без него CDN провайдеров отдаёт сертификат «не того»
+    // хоста и проверка завершается отказом.
+    tlsHost: secure ? host : null,
+    addressBudget: addressBudget,
+  );
 }
 
 /// Подключение по готовому списку адресов с бюджетом на каждый
@@ -154,17 +185,31 @@ Future<ConnectionTask<Socket>> connectHostIpv4First(
 Future<ConnectionTask<Socket>> connectToAddresses(
   List<InternetAddress> addresses,
   int port, {
+  bool secure = false,
+  String? tlsHost,
   Duration addressBudget = const Duration(seconds: 8),
 }) async {
+  // v0.1.15: TLS — обязанность фабрики. HttpClient при внешней
+  // connectionFactory использует сокет КАК ЕСТЬ: TLS выполняется только
+  // в дефолтной ветке (SecureSocket.startConnect) и в прокси-туннеле.
+  // Прежняя фабрика возвращала raw-сокет, и весь https приложения шёл
+  // открытым текстом на 443 (полевой лог v0.1.14: «The plain HTTP
+  // request was sent to HTTPS port»). Теперь: plain-подключение по
+  // нашему порядку адресов (DoH, IPv4-first, бюджет), затем
+  // SecureSocket.secure с host-именем для SNI; результат упакован в
+  // ConnectionTask.fromSocket (публичный API SDK для фабрик).
   Object? lastError;
   for (final address in addresses) {
-    // startConnect возвращает Future с задачей подключения.
     final task = await Socket.startConnect(address, port);
+    Socket? plain;
     try {
-      await task.socket.timeout(addressBudget);
-      // Подключение установлено: отдаём задачу как есть — HttpClient
-      // дождётся того же сокета и сам выполнит TLS для https.
-      return task;
+      plain = await task.socket.timeout(addressBudget);
+      if (!secure) return task;
+      final secureSocket = await SecureSocket.secure(
+        plain,
+        host: tlsHost,
+      ).timeout(addressBudget);
+      return ConnectionTask.fromSocket(Future.value(secureSocket), task.cancel);
     } on TimeoutException {
       task.cancel();
       lastError = SocketException(
@@ -174,6 +219,10 @@ Future<ConnectionTask<Socket>> connectToAddresses(
       );
     } on SocketException catch (e) {
       // Отказ конкретного адреса (RST/unreachable) — пробуем следующий.
+      lastError = e;
+    } on TlsException catch (e) {
+      // Отказ TLS-рукопожатия на этом адресе (SNI/сертификат) —
+      // к следующему адресу; полный текст попадёт в диагностику.
       lastError = e;
     }
   }
