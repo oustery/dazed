@@ -124,7 +124,7 @@ class AppHttpClient {
     UrlGuard? guard,
     // v0.1.9: версия в UA — литерал, но тест test/core/app_http_test.dart
     // сверяет её с pubspec (упреждение дрейфа версий между релизами).
-    this.userAgent = 'Dazed/0.1.16 (public cloud links library)',
+    this.userAgent = 'Dazed/0.1.17 (public cloud links library)',
     this.maxRedirects = 5,
     bool Function(Uri uri)? hostValidator,
     int? maxConcurrentGets,

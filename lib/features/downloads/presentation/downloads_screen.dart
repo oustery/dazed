@@ -14,6 +14,8 @@ import '../../settings/application/settings_controller.dart';
 import '../../diagnostics/network_diagnostics.dart';
 import '../application/downloads_controller.dart';
 import '../domain/download_task.dart';
+import '../domain/download_task.dart'
+    show DownloadTask, DownloadStatus, etaSeconds;
 
 /// Экран «Загрузки»: активные/завершённые/ошибки, скорость и прогресс,
 /// действия очереди, экспорт и доступность файла после экспорта.
@@ -232,11 +234,19 @@ class _TaskTile extends ConsumerWidget {
         ? (task.receivedBytes / task.totalBytes!).clamp(0.0, 1.0)
         : null;
 
+    // Волна 2 (аудит): проценты и ETA в активной карточке — честный
+    // ответ «сколько осталось и когда закончится».
+    final eta = _etaLabel(
+      etaSeconds(task.receivedBytes, task.totalBytes, task.speedBytesPerSec),
+      s,
+    );
     final subtitle = switch (task.status) {
       DownloadStatus.running =>
         '${format.format(task.receivedBytes)}'
             '${task.totalBytes != null ? ' / ${format.format(task.totalBytes!)}' : ''}'
-            ' · ${format.format(task.speedBytesPerSec)}${s.perSecond}',
+            '${progress != null ? ' · ${(progress * 100).round()}%' : ''}'
+            ' · ${format.format(task.speedBytesPerSec)}${s.perSecond}'
+            '${eta != null ? ' · $eta' : ''}',
       DownloadStatus.completed =>
         task.finalPath != null
             ? format.format(task.receivedBytes)
@@ -287,6 +297,16 @@ class _TaskTile extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  /// ETA в человекочитаемом виде; null — данных недостаточно.
+  String? _etaLabel(int? seconds, Strings s) {
+    if (seconds == null) return null;
+    if (seconds < 60) return s.etaSec.replaceAll('{n}', '$seconds');
+    if (seconds < 3600) {
+      return s.etaMin.replaceAll('{n}', '${(seconds / 60).ceil()}');
+    }
+    return s.etaHour.replaceAll('{n}', '${(seconds / 3600).ceil()}');
   }
 
   String _errorLabel(String code, Strings s) => switch (code) {

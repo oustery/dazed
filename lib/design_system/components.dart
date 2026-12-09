@@ -260,6 +260,35 @@ class _PulsingBoxState extends State<_PulsingBox>
 
 /// Скелетон строки списка при загрузке: мягкая пульсация вместо статичных
 /// серых блоков — видно, что приложение живо (M3 motion guidance).
+/// Волна 2 (аудит): скелетон сетки превью — плитки под фактическую
+/// сетку папки (maxCrossAxisExtent 140), пока содержимое грузится.
+class SkeletonGrid extends StatelessWidget {
+  const SkeletonGrid({super.key, this.count = 12});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return GridView.builder(
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(12),
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 140,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        childAspectRatio: 0.85,
+      ),
+      itemCount: count,
+      itemBuilder: (context, i) => Container(
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(Ds.r12),
+        ),
+      ),
+    );
+  }
+}
+
 class SkeletonTile extends StatelessWidget {
   const SkeletonTile({super.key, this.leading = true});
 

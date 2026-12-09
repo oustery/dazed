@@ -1,7 +1,7 @@
 name: dazed
 description: "Dazed — локальная библиотека публичных ссылок Яндекс Диска и Облака Mail.ru: просмотр и скачивание разрешённого контента без аккаунта."
 publish_to: "none"
-version: 0.1.16+1
+version: 0.1.17+1
 
 environment:
   sdk: ">=3.8.0 <4.0.0"

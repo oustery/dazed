@@ -160,16 +160,28 @@ class _PreviewImageState extends ConsumerState<PreviewImage> {
     }
 
     final theme = Theme.of(context);
-    final content = _file != null
-        ? ClipRRect(
-            borderRadius: widget.borderRadius ?? BorderRadius.circular(8),
-            child: Image.file(
-              _file!,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => _icon(theme),
-            ),
-          )
-        : _icon(theme);
+    Widget content;
+    if (_file != null) {
+      content = ClipRRect(
+        borderRadius: widget.borderRadius ?? BorderRadius.circular(8),
+        child: Image.file(
+          _file!,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => _icon(theme),
+        ),
+      );
+    } else if (_loading) {
+      // Волна 2: пока превью грузится — skeleton-плейс (без иконки типа
+      // файла), чтобы сетка не «мигала» иконками.
+      content = Container(
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerHigh,
+          borderRadius: widget.borderRadius ?? BorderRadius.circular(8),
+        ),
+      );
+    } else {
+      content = _icon(theme);
+    }
 
     return AspectRatio(aspectRatio: 1, child: content);
   }

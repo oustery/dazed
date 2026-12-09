@@ -14,6 +14,18 @@ import '../../library/domain/link_source.dart';
 import '../data/folder_cache.dart';
 import '../../../providers/contract/folder_pagination.dart';
 
+/// Волна 2 (аудит): длинный путь схлопывается — первый сегмент, разрыв
+/// «…», два последних. Чистая функция, тестируется напрямую.
+List<Breadcrumb?> collapsedCrumbs(List<Breadcrumb> crumbs) {
+  if (crumbs.length <= 4) return List<Breadcrumb?>.of(crumbs);
+  return [
+    crumbs.first,
+    null, // разрыв — рисуется как «…»
+    crumbs[crumbs.length - 2],
+    crumbs.last,
+  ];
+}
+
 /// Сегмент хлебной крошки.
 class Breadcrumb {
   const Breadcrumb({required this.name, required this.identity});
@@ -173,7 +185,12 @@ class FolderController extends FamilyAsyncNotifier<FolderState, String> {
       offset: 0,
       hasMore: provider.capabilities.pagination,
       loadingMore: true,
-      isGridView: false,
+      // Волна 2: режим список/сетка переживает перезапуск (prefs), чтобы
+      // skeleton загрузки совпадал с фактическим режимом.
+      isGridView:
+          (ref.read(sharedPreferencesProvider).getString('folder.view') ??
+              'list') ==
+          'grid',
       sort: const FolderSort(
         FolderSortField.name,
         FolderSortDirection.ascending,
@@ -489,7 +506,11 @@ class FolderController extends FamilyAsyncNotifier<FolderState, String> {
   void toggleView() {
     final current = state.value;
     if (current == null) return;
-    state = AsyncData(current.copyWith(isGridView: !current.isGridView));
+    final next = !current.isGridView;
+    ref
+        .read(sharedPreferencesProvider)
+        .setString('folder.view', next ? 'grid' : 'list');
+    state = AsyncData(current.copyWith(isGridView: next));
   }
 
   void setQuery(String query) {

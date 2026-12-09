@@ -139,3 +139,12 @@ class DownloadTask {
     );
   }
 }
+
+/// Волна 2 (аудит): остаток времени скачивания в секундах по текущей
+/// скорости; null — размер неизвестен или скорость нулевая/отрицательная.
+/// Чистая функция — тестируется напрямую.
+int? etaSeconds(int receivedBytes, int? totalBytes, int speedBytesPerSec) {
+  if (totalBytes == null || totalBytes <= receivedBytes) return null;
+  if (speedBytesPerSec <= 0) return null;
+  return ((totalBytes - receivedBytes) / speedBytesPerSec).ceil();
+}

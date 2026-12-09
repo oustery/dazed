@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/app.dart';
 import '../../../core/errors/app_error.dart';
 import '../../../core/media/media_type.dart';
 import '../../../core/network/network_status.dart';
@@ -49,6 +50,86 @@ Future<void> enqueueFiles(
         onPressed: () => context.push('/downloads'),
       ),
     ),
+  );
+}
+
+/// Волна 2 (аудит): сортировка в bottom sheet — поля списком с радио,
+/// направление отдельным сегментом. Единственная точка правды состояния —
+/// FolderSort в контроллере.
+Future<void> showSortSheet(
+  BuildContext context,
+  WidgetRef ref,
+  String sourceId,
+  FolderSort current,
+  Strings s,
+) async {
+  final notifier = ref.read(folderControllerProvider(sourceId).notifier);
+  await showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheetContext) {
+      var sort = current;
+      return StatefulBuilder(
+        builder: (sheetContext, setSheetState) => Padding(
+          padding: const EdgeInsets.fromLTRB(0, 0, 0, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                child: Text(
+                  s.sortSheetTitle,
+                  style: Theme.of(sheetContext).textTheme.titleMedium,
+                ),
+              ),
+              RadioGroup<FolderSortField>(
+                groupValue: sort.field,
+                onChanged: (value) {
+                  if (value == null) return;
+                  setSheetState(() {
+                    sort = FolderSort(value, sort.direction);
+                  });
+                  notifier.setSort(FolderSort(value, sort.direction));
+                },
+                child: Column(
+                  children: [
+                    for (final field in FolderSortField.values)
+                      RadioListTile<FolderSortField>(
+                        value: field,
+                        title: Text(sortLabel(field, s)),
+                      ),
+                  ],
+                ),
+              ),
+              const Divider(height: 16),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: SegmentedButton<FolderSortDirection>(
+                  segments: [
+                    ButtonSegment(
+                      value: FolderSortDirection.ascending,
+                      label: Text(s.sortSheetAsc),
+                    ),
+                    ButtonSegment(
+                      value: FolderSortDirection.descending,
+                      label: Text(s.sortSheetDesc),
+                    ),
+                  ],
+                  selected: {sort.direction},
+                  onSelectionChanged: (selection) {
+                    setSheetState(
+                      () => sort = FolderSort(sort.field, selection.first),
+                    );
+                    notifier.setSort(FolderSort(sort.field, selection.first));
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
   );
 }
 
@@ -153,58 +234,12 @@ class _FolderScreenState extends ConsumerState<FolderScreen> {
                     .read(folderControllerProvider(widget.sourceId).notifier)
                     .toggleView(),
               ),
-              PopupMenuButton<FolderSort>(
-                tooltip: s.sortMenu,
+              // Волна 2: сортировка — bottom sheet вместо popup-меню.
+              IconButton(
+                tooltip: s.sortSheetTitle,
                 icon: const Icon(Icons.sort_outlined),
-                onSelected: (value) {
-                  ref
-                      .read(folderControllerProvider(widget.sourceId).notifier)
-                      .setSort(value);
-                },
-                // Один пункт на поле: галочка у активного поля, значок
-                // показывает текущее направление; повторный выбор меняет
-                // направление (M3 pattern вместо шести безликих пунктов).
-                itemBuilder: (context) => [
-                  for (final field in FolderSortField.values)
-                    PopupMenuItem<FolderSort>(
-                      value: state.sort.field == field
-                          ? FolderSort(
-                              field,
-                              state.sort.direction ==
-                                      FolderSortDirection.ascending
-                                  ? FolderSortDirection.descending
-                                  : FolderSortDirection.ascending,
-                            )
-                          : FolderSort(field, FolderSortDirection.ascending),
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 24,
-                            child: state.sort.field == field
-                                ? Icon(
-                                    Icons.check_outlined,
-                                    size: 18,
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.primary,
-                                  )
-                                : null,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(child: Text(_sortLabel(field, s))),
-                          if (state.sort.field == field)
-                            Icon(
-                              state.sort.direction ==
-                                      FolderSortDirection.ascending
-                                  ? Icons.arrow_upward_outlined
-                                  : Icons.arrow_downward_outlined,
-                              size: 18,
-                              color: Theme.of(context).colorScheme.outline,
-                            ),
-                        ],
-                      ),
-                    ),
-                ],
+                onPressed: () =>
+                    showSortSheet(context, ref, widget.sourceId, state.sort, s),
               ),
             ];
           },
@@ -212,16 +247,28 @@ class _FolderScreenState extends ConsumerState<FolderScreen> {
         ),
       ),
       body: folder.when(
-        loading: () => ListView(
-          children: const [
-            SkeletonTile(),
-            SkeletonTile(),
-            SkeletonTile(),
-            SkeletonTile(),
-            SkeletonTile(),
-            SkeletonTile(),
-          ],
-        ),
+        loading: () {
+          // Волна 2: скелетон совпадает с сохранённым режимом (список/сетка).
+          final grid =
+              (ref.read(sharedPreferencesProvider).getString('folder.view') ??
+                  'list') ==
+              'grid';
+          return grid
+              ? Semantics(
+                  label: s.skeletonGridSemantic,
+                  child: const SkeletonGrid(),
+                )
+              : ListView(
+                  children: const [
+                    SkeletonTile(),
+                    SkeletonTile(),
+                    SkeletonTile(),
+                    SkeletonTile(),
+                    SkeletonTile(),
+                    SkeletonTile(),
+                  ],
+                );
+        },
         error: (e, _) => _ErrorView(sourceId: widget.sourceId, error: e),
         data: (state) => _FolderBody(
           state: state,
@@ -231,13 +278,13 @@ class _FolderScreenState extends ConsumerState<FolderScreen> {
       ),
     );
   }
-
-  String _sortLabel(FolderSortField field, Strings s) => switch (field) {
-    FolderSortField.name => s.sortName,
-    FolderSortField.date => s.sortDate,
-    FolderSortField.size => s.sortSize,
-  };
 }
+
+String sortLabel(FolderSortField field, Strings s) => switch (field) {
+  FolderSortField.name => s.sortName,
+  FolderSortField.date => s.sortDate,
+  FolderSortField.size => s.sortSize,
+};
 
 class _ErrorView extends ConsumerWidget {
   const _ErrorView({required this.sourceId, required this.error});
@@ -331,33 +378,54 @@ class _FolderBodyState extends ConsumerState<_FolderBody> {
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                for (var i = 0; i < state.breadcrumbs.length; i++) ...[
-                  if (i > 0)
-                    Icon(
-                      Icons.chevron_right_outlined,
-                      size: 16,
-                      color: Theme.of(context).colorScheme.outline,
-                    ),
-                  TextButton(
-                    onPressed: () => controller.openBreadcrumb(i),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      minimumSize: const Size(0, 32),
-                    ),
-                    child: Text(
-                      state.breadcrumbs[i].name,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: i == state.breadcrumbs.length - 1
-                            ? Theme.of(context).colorScheme.onSurface
-                            : Theme.of(context).colorScheme.primary,
-                      ),
-                      maxLines: 1,
-                    ),
-                  ),
-                ],
-              ],
+            child: Builder(
+              builder: (context) {
+                // Волна 2: длинный путь схлопывается (первый + «…» + два
+                // последних); каждый сегмент озвучен для экранных дикторов.
+                final crumbs = collapsedCrumbs(state.breadcrumbs);
+                return Row(
+                  children: [
+                    for (var i = 0; i < crumbs.length; i++) ...[
+                      if (i > 0)
+                        Icon(
+                          crumbs[i] == null
+                              ? Icons.more_horiz_outlined
+                              : Icons.chevron_right_outlined,
+                          size: 16,
+                          color: Theme.of(context).colorScheme.outline,
+                        ),
+                      if (crumbs[i] != null)
+                        Semantics(
+                          button: true,
+                          label: '${s.open}: ${crumbs[i]!.name}',
+                          child: TextButton(
+                            onPressed: () => controller.openBreadcrumb(
+                              state.breadcrumbs.indexOf(crumbs[i]!),
+                            ),
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
+                              minimumSize: const Size(0, 32),
+                            ),
+                            child: Text(
+                              crumbs[i]!.name,
+                              style: Theme.of(context).textTheme.labelLarge
+                                  ?.copyWith(
+                                    color: crumbs[i] == state.breadcrumbs.last
+                                        ? Theme.of(
+                                            context,
+                                          ).colorScheme.onSurface
+                                        : Theme.of(context).colorScheme.primary,
+                                  ),
+                              maxLines: 1,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ],
+                );
+              },
             ),
           ),
         ),
@@ -382,6 +450,32 @@ class _FolderBodyState extends ConsumerState<_FolderBody> {
             ),
           ),
         ),
+        // Волна 2 (аудит): счётчик загруженной части против полного
+        // размера папки — честный ответ «сколько уже доступно».
+        if (state.items.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.inventory_2_outlined,
+                  size: 14,
+                  color: Theme.of(context).colorScheme.outline,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  state.total != null && state.total! > state.items.length
+                      ? s.shownOfTotal
+                            .replaceAll('{n}', '${state.items.length}')
+                            .replaceAll('{m}', '${state.total!}')
+                      : s.shownCount.replaceAll('{n}', '${state.items.length}'),
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.outline,
+                  ),
+                ),
+              ],
+            ),
+          ),
         if (state.error != null)
           ErrorBanner(
             // Текст и значок по фактическому коду, не всегда «сеть».

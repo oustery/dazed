@@ -126,7 +126,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ListTile(
             leading: const Icon(Icons.dns_outlined),
             title: Text(s.dohLabel),
-            subtitle: Text(s.dohDesc),
+            // Волна 2 (аудит): список DNS-пресетов с адресами —
+            // пользователь видит, куда уходят запросы.
+            subtitle: Text(s.dohListDesc),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(Ds.s16, 0, Ds.s16, 0),
@@ -232,7 +234,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
             onTap: () async {
+              // Волна 2 (аудит): необратимое действие — с подтверждением.
+              // Messenger захватывается до async-разрыва (use_build_context).
               final messenger = ScaffoldMessenger.of(context);
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (dialogContext) => AlertDialog(
+                  icon: const Icon(Icons.cleaning_services_outlined),
+                  title: Text(s.clearCacheConfirmTitle),
+                  content: Text(s.clearCacheConfirmBody),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(dialogContext).pop(false),
+                      child: Text(s.cancel),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.of(dialogContext).pop(true),
+                      child: Text(s.ok),
+                    ),
+                  ],
+                ),
+              );
+              if (confirmed != true) return;
               await _clearCache();
               if (!mounted) return;
               messenger.showSnackBar(SnackBar(content: Text(s.cacheCleared)));

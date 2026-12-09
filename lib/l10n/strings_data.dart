@@ -283,6 +283,20 @@ const Map<String, String> kStringsRu = {
   // R-15: офлайн-режим
   'offlineBanner': 'Нет сети — библиотека и сохранённые папки доступны',
   'backToLibrary': 'В библиотеку',
+  'etaSec': '~{n} с',
+  'etaMin': '~{n} мин',
+  'etaHour': '~{n} ч',
+  'shownOfTotal': 'Показано: {n} из {m}',
+  'shownCount': 'Показано: {n}',
+  'sortSheetTitle': 'Сортировка',
+  'sortSheetAsc': 'По возрастанию',
+  'sortSheetDesc': 'По убыванию',
+  'clearCacheConfirmTitle': 'Очистить кеш?',
+  'clearCacheConfirmBody':
+      'Предпросмотры и миниатюры будут удалены — они загрузятся заново при просмотре. Скачанные файлы останутся.',
+  'dohListDesc':
+      'Пресеты: Cloudflare (1.1.1.1), Google (8.8.8.8) или свой адрес (только https).',
+  'skeletonGridSemantic': 'Загрузка содержимого папки',
   'offlineSnapshot': 'Показан сохранённый снимок папки — сеть недоступна',
   'folderRefreshedOffline': 'Обновление отложено: нет сети',
 
@@ -597,6 +611,20 @@ const Map<String, String> kStringsEn = {
   // R-15: offline mode
   'offlineBanner': 'No network — library and saved folders stay available',
   'backToLibrary': 'Back to library',
+  'etaSec': '~{n} s',
+  'etaMin': '~{n} min',
+  'etaHour': '~{n} h',
+  'shownOfTotal': 'Showing: {n} of {m}',
+  'shownCount': 'Showing: {n}',
+  'sortSheetTitle': 'Sort',
+  'sortSheetAsc': 'Ascending',
+  'sortSheetDesc': 'Descending',
+  'clearCacheConfirmTitle': 'Clear preview cache?',
+  'clearCacheConfirmBody':
+      'Previews and thumbnails will be deleted and re-fetched on view. Downloaded files stay.',
+  'dohListDesc':
+      'Presets: Cloudflare (1.1.1.1), Google (8.8.8.8), or a custom address (https only).',
+  'skeletonGridSemantic': 'Loading folder contents',
   'offlineSnapshot': 'Showing a saved snapshot of this folder — offline',
   'folderRefreshedOffline': 'Refresh postponed: no network',
 

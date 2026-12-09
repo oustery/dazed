@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:dazed/app/app.dart';
@@ -129,8 +130,11 @@ Future<ProviderContainer> _makeContainer(
   _FakeProvider provider,
   FolderCache cache,
 ) async {
+  SharedPreferences.setMockInitialValues(<String, Object>{});
+  final prefs = await SharedPreferences.getInstance();
   final container = ProviderContainer(
     overrides: [
+      sharedPreferencesProvider.overrideWithValue(prefs),
       folderCacheProvider.overrideWithValue(cache),
       providerRegistryProvider.overrideWithValue(
         ProviderRegistry(providers: [provider]),
