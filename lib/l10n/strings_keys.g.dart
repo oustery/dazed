@@ -109,6 +109,8 @@ mixin StringsKeysMixin {
   String get selDownloadAll => get('selDownloadAll');
   String get selSelectAll => get('selSelectAll');
   String get selExit => get('selExit');
+  String get selFabSemantic => get('selFabSemantic');
+  String get selFabSemanticSize => get('selFabSemanticSize');
   String get selQueued => get('selQueued');
   String get downloadedBadge => get('downloadedBadge');
   String get selectedLabel => get('selectedLabel');
@@ -135,6 +137,9 @@ mixin StringsKeysMixin {
   String get obSemantic1 => get('obSemantic1');
   String get obSemantic2 => get('obSemantic2');
   String get obSemantic3 => get('obSemantic3');
+  String get obCardText => get('obCardText');
+  String get obCardGotIt => get('obCardGotIt');
+  String get obCardHow => get('obCardHow');
   String get exportSuccess => get('exportSuccess');
   String get exportFailed => get('exportFailed');
   String get wifiOnlyBanner => get('wifiOnlyBanner');
@@ -149,6 +154,9 @@ mixin StringsKeysMixin {
   String get playerPause => get('playerPause');
   String get playerFullscreen => get('playerFullscreen');
   String get playerSpeed => get('playerSpeed');
+  String get playerSeekBack10 => get('playerSeekBack10');
+  String get playerSeekForward10 => get('playerSeekForward10');
+  String get playerResume => get('playerResume');
   String get photoLoadFailed => get('photoLoadFailed');
   String get videoUnsupported => get('videoUnsupported');
   String get settingsTitle => get('settingsTitle');

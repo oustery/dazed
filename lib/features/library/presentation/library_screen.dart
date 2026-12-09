@@ -9,11 +9,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../app/app.dart';
 import '../../../core/errors/app_error.dart';
 import '../../../core/network/network_status.dart';
 import '../../../core/text/search_normalizer.dart';
 import '../../../core/security/url_guard.dart';
 import '../../../design_system/components.dart';
+import '../../../design_system/frosted_glass.dart';
+import '../../../design_system/morphing_fab.dart';
 import '../../../design_system/tokens.dart';
 import '../../../l10n/strings.dart';
 import '../../settings/application/settings_controller.dart';
@@ -23,10 +26,16 @@ import '../../updates/presentation/update_flow.dart';
 import '../application/intent_receiver.dart';
 import '../application/library_controller.dart';
 import '../domain/link_source.dart';
+import '../../onboarding/presentation/onboarding_card.dart';
 import 'link_field.dart';
 
 /// Экран «Библиотека» (раздел 4 плана): верхняя строка, поиск по
 /// сохранённым источникам, карточки ссылок, заметная кнопка добавления.
+///
+/// Волна 3 (аудит): шапка при скролле — Frosted Glass (CustomScrollView +
+/// SliverAppBar: контент проходит под стеклом), FAB — MorphingFab
+/// (squircle 20, скрывается в пустом состоянии и в поиске), первый
+/// запуск — онбординг-карточка над пустой библиотекой (раздел 5.7).
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key});
 
@@ -37,6 +46,13 @@ class LibraryScreen extends ConsumerStatefulWidget {
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   String _query = '';
   Timer? _searchDebounce;
+
+  /// Контент прокручен под шапкой — стекло включается (М3 «surface on
+  /// scroll»: шапка честно показывает, что под ней есть контент).
+  bool _scrolled = false;
+
+  /// Онбординг-карточка закрыта в этой сессии (pref пишется в [_dismissCard]).
+  bool _cardDismissed = false;
 
   @override
   void dispose() {
@@ -51,6 +67,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     _searchDebounce = Timer(const Duration(milliseconds: 300), () {
       if (mounted) setState(() => _query = value.trim());
     });
+  }
+
+  /// Закрытие онбординг-карточки: pref `onboarding.card.done` — карточка
+  /// больше не возвращается; также закрывается системным жестом «назад».
+  Future<void> _dismissCard() async {
+    _cardDismissed = true;
+    await ref
+        .read(sharedPreferencesProvider)
+        .setBool('onboarding.card.done', true);
+    if (mounted) setState(() {});
   }
 
   @override
@@ -87,191 +113,279 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final offline = ref.watch(offlineProvider).value ?? false;
     final searchActive = _query.isNotEmpty;
     final hasSources = library.value?.sources.isNotEmpty ?? false;
-    final content = Scaffold(
-      appBar: AppBar(
-        // В двухпанельной раскладке заголовок стоит на панели, а не в appbar
-        // панели навигации.
-        automaticallyImplyLeading: !twoPane,
-        title: twoPane ? const SizedBox.shrink() : Text(s.libraryTitle),
-        actions: [
-          IconButton(
-            tooltip: s.downloadsTitle,
-            icon: const Icon(Icons.download_outlined),
-            onPressed: () => context.push('/downloads'),
-          ),
-          IconButton(
-            tooltip: s.settingsTooltip,
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () => context.push('/settings'),
-          ),
-        ],
+    final sourcesEmpty = library.maybeWhen(
+      data: (state) => state.sources.isEmpty,
+      orElse: () => false,
+    );
+    final cardVisible =
+        sourcesEmpty &&
+        !_cardDismissed &&
+        !(ref.read(sharedPreferencesProvider).getBool('onboarding.card.done') ??
+            false);
+
+    Widget trackScroll(Widget child) =>
+        NotificationListener<ScrollNotification>(
+          onNotification: (notification) {
+            final scrolled = notification.metrics.pixels > 4;
+            if (scrolled != _scrolled && mounted) {
+              setState(() => _scrolled = scrolled);
+            }
+            return false;
+          },
+          child: child,
+        );
+
+    // Шапка-слайвер со стеклом при скролле (аудит 5.10: «шапка при
+    // скролле — Frosted Glass»). Стекло — GlassReveal: скрытие целиком,
+    // потому что BackdropFilter при Opacity(0) всё равно исполняется.
+    SliverAppBar headerSliver() => SliverAppBar(
+      pinned: true,
+      automaticallyImplyLeading: !twoPane,
+      title: twoPane ? null : Text(s.libraryTitle),
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      flexibleSpace: GlassReveal(
+        visible: _scrolled,
+        alignment: Alignment.topCenter,
+        child: const FrostedGlass(radius: 0, child: SizedBox.expand()),
       ),
-      // v0.1.16 (волна 1): один CTA на экран — поле приёма ссылки.
-      // FAB — быстрый доступ к расширенной форме, скрывается в пустом
-      // состоянии (дубль CTA) и во время поиска.
-      floatingActionButton: hasSources && !searchActive
-          ? FloatingActionButton.extended(
-              onPressed: () => context.push('/add'),
-              icon: const Icon(Icons.add_link_outlined),
-              label: Text(s.libraryEmptyCta),
-            )
-          : null,
-      body: library.when(
-        loading: () => ListView(
-          children: const [
-            SkeletonTile(),
-            SkeletonTile(),
-            SkeletonTile(),
-            SkeletonTile(),
-            SkeletonTile(),
-            SkeletonTile(),
-          ],
+      actions: [
+        IconButton(
+          tooltip: s.downloadsTitle,
+          icon: const Icon(Icons.download_outlined),
+          onPressed: () => context.push('/downloads'),
         ),
-        error: (e, _) {
-          // Текст по фактическому коду ошибки: раньше любая ошибка
-          // показывалась как «Недостаточно места» (скриншоты v0.1.1).
-          final code = e is AppError ? e.code : 'generic';
-          final (errTitle, errBody) = errorMessageByCode(code, s);
-          return ErrorBanner(
-            title: errTitle,
-            message: errBody,
-            icon: errorIconByCode(code),
-            onRetry: () => ref.invalidate(libraryControllerProvider),
-            retryLabel: s.retry,
-            onDiagnostics: () =>
-                showNetworkDiagnostics(context, ref, lastError: e),
-            diagnosticsLabel: s.diagAction,
-          );
-        },
-        data: (state) {
-          final sources = state.sources
-              .where(
-                (src) =>
-                    _query.isEmpty ||
-                    matchesSearchQuery(src.title, _query) ||
-                    matchesSearchQuery(src.note, _query),
-              )
-              .toList(growable: false);
+        IconButton(
+          tooltip: s.settingsTooltip,
+          icon: const Icon(Icons.settings_outlined),
+          onPressed: () => context.push('/settings'),
+        ),
+      ],
+    );
 
-          // v0.1.16 (волна 1): поле приёма ссылки — на главном экране.
-          final linkField = Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: LinkField(
-              onSubmit: (url) =>
-                  context.push('/add?url=${Uri.encodeComponent(url)}'),
-            ),
-          );
-          final offlineRow = offline
-              ? Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.wifi_off_outlined,
-                        size: 18,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        s.offlineBanner,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                )
-              : null;
-
-          if (state.sources.isEmpty) {
-            // Один главный CTA — поле выше (дубль кнопки убран, аудит).
-            return ListView(
-              padding: const EdgeInsets.only(bottom: 24),
-              children: [
-                linkField,
-                ?offlineRow,
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: EmptyState(
-                    icon: Icons.link_outlined,
-                    title: s.libraryEmptyTitle,
-                    body: s.libraryEmptyBody,
+    // v0.1.16 (волна 1): один CTA на экран — поле приёма ссылки.
+    // Волна 3: FAB — MorphingFab, скрывается в пустом состоянии (дубль
+    // CTA) и во время поиска (аудит 6.8: hidden).
+    final content = PopScope(
+      canPop: !cardVisible,
+      onPopInvokedWithResult: (didPop, result) {
+        // Пропуск карточки — системный жест «назад» (раздел 5.7 аудита).
+        if (!didPop && cardVisible) _dismissCard();
+      },
+      child: Scaffold(
+        floatingActionButton: MorphingFab(
+          visible: hasSources && !searchActive,
+          icon: Icons.add_link_outlined,
+          label: s.libraryEmptyCta,
+          semanticLabel: s.addLinkTooltip,
+          onPressed: () => context.push('/add'),
+        ),
+        body: library.when(
+          loading: () => trackScroll(
+            CustomScrollView(
+              slivers: [
+                headerSliver(),
+                SliverPadding(
+                  padding: const EdgeInsets.only(top: 4),
+                  sliver: SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) => const SkeletonTile(),
+                      childCount: 6,
+                    ),
                   ),
                 ),
               ],
-            );
-          }
-
-          return Column(
-            children: [
-              linkField,
-              ?offlineRow,
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                child: TextField(
-                  decoration: InputDecoration(
-                    hintText: s.searchSourcesHint,
-                    prefixIcon: const Icon(Icons.search_outlined),
-                    isDense: true,
-                    suffixIcon: _query.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: s.clearSearchTooltip,
-                            icon: const Icon(Icons.close_outlined),
-                            onPressed: () => setState(() => _query = ''),
-                          ),
+            ),
+          ),
+          error: (e, _) {
+            // Текст по фактическому коду ошибки: раньше любая ошибка
+            // показывалась как «Недостаточно места» (скриншоты v0.1.1).
+            final code = e is AppError ? e.code : 'generic';
+            final (errTitle, errBody) = errorMessageByCode(code, s);
+            return trackScroll(
+              CustomScrollView(
+                slivers: [
+                  headerSliver(),
+                  SliverToBoxAdapter(
+                    child: ErrorBanner(
+                      title: errTitle,
+                      message: errBody,
+                      icon: errorIconByCode(code),
+                      onRetry: () => ref.invalidate(libraryControllerProvider),
+                      retryLabel: s.retry,
+                      onDiagnostics: () =>
+                          showNetworkDiagnostics(context, ref, lastError: e),
+                      diagnosticsLabel: s.diagAction,
+                    ),
                   ),
-                  onChanged: _onSearchChanged,
+                ],
+              ),
+            );
+          },
+          data: (state) {
+            final sources = state.sources
+                .where(
+                  (src) =>
+                      _query.isEmpty ||
+                      matchesSearchQuery(src.title, _query) ||
+                      matchesSearchQuery(src.note, _query),
+                )
+                .toList(growable: false);
+
+            final prefs = ref.watch(sharedPreferencesProvider);
+            final cardDone =
+                _cardDismissed ||
+                (prefs.getBool('onboarding.card.done') ?? false);
+
+            // v0.1.16 (волна 1): поле приёма ссылки — на главном экране.
+            final linkField = SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: LinkField(
+                  onSubmit: (url) =>
+                      context.push('/add?url=${Uri.encodeComponent(url)}'),
                 ),
               ),
-              Expanded(
-                child: sources.isEmpty
-                    ? EmptyState(
-                        icon: Icons.search_off_outlined,
-                        title: s.folderEmptyFiltered,
-                        body: s.folderSearchScope,
-                      )
-                    : RefreshIndicator(
-                        // R-16: обновление библиотеки жестом. Физика
-                        // прокрутки «всегда тянущаяся» задана у списков
-                        // ниже — жест работает и на коротком списке.
-                        onRefresh: _refresh,
-                        child: wide
-                            ? GridView.builder(
-                                // R-03: сетка карточек от 840 dp.
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                padding: const EdgeInsets.only(
-                                  bottom: 96,
-                                  top: 4,
-                                  left: Ds.s8,
-                                  right: Ds.s8,
-                                ),
-                                gridDelegate:
-                                    const SliverGridDelegateWithMaxCrossAxisExtent(
-                                      maxCrossAxisExtent: 520,
-                                      mainAxisSpacing: Ds.s8,
-                                      crossAxisSpacing: Ds.s8,
-                                      childAspectRatio: 2.4,
-                                    ),
-                                itemCount: sources.length,
-                                itemBuilder: (context, index) => _SourceCard(
+            );
+            final offlineSliver = SliverToBoxAdapter(
+              child: offline
+                  ? Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.wifi_off_outlined,
+                            size: 18,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            s.offlineBanner,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    )
+                  : null,
+            );
+
+            if (state.sources.isEmpty) {
+              // Один главный CTA — поле выше (дубль кнопки убран, аудит).
+              // Волна 3: карточка первого запуска над пустой библиотекой.
+              return trackScroll(
+                CustomScrollView(
+                  slivers: [
+                    headerSliver(),
+                    linkField,
+                    offlineSliver,
+                    if (!cardDone)
+                      SliverToBoxAdapter(
+                        child: OnboardingCard(onDismiss: _dismissCard),
+                      ),
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: EmptyState(
+                          icon: Icons.link_outlined,
+                          title: s.libraryEmptyTitle,
+                          body: s.libraryEmptyBody,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            return trackScroll(
+              RefreshIndicator(
+                // R-16: обновление библиотеки жестом.
+                onRefresh: _refresh,
+                child: CustomScrollView(
+                  // Физика «всегда тянущаяся» — жест работает и на
+                  // коротком списке.
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    headerSliver(),
+                    linkField,
+                    offlineSliver,
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                        child: TextField(
+                          decoration: InputDecoration(
+                            hintText: s.searchSourcesHint,
+                            prefixIcon: const Icon(Icons.search_outlined),
+                            isDense: true,
+                            suffixIcon: _query.isEmpty
+                                ? null
+                                : IconButton(
+                                    tooltip: s.clearSearchTooltip,
+                                    icon: const Icon(Icons.close_outlined),
+                                    onPressed: () =>
+                                        setState(() => _query = ''),
+                                  ),
+                          ),
+                          onChanged: _onSearchChanged,
+                        ),
+                      ),
+                    ),
+                    sources.isEmpty
+                        ? SliverFillRemaining(
+                            hasScrollBody: false,
+                            child: EmptyState(
+                              icon: Icons.search_off_outlined,
+                              title: s.folderEmptyFiltered,
+                              body: s.folderSearchScope,
+                            ),
+                          )
+                        : wide
+                        ? SliverPadding(
+                            // R-03: сетка карточек от 840 dp.
+                            padding: const EdgeInsets.only(
+                              bottom: 96,
+                              top: 4,
+                              left: Ds.s8,
+                              right: Ds.s8,
+                            ),
+                            sliver: SliverGrid(
+                              gridDelegate:
+                                  const SliverGridDelegateWithMaxCrossAxisExtent(
+                                    maxCrossAxisExtent: 520,
+                                    mainAxisSpacing: Ds.s8,
+                                    crossAxisSpacing: Ds.s8,
+                                    childAspectRatio: 2.4,
+                                  ),
+                              delegate: SliverChildBuilderDelegate(
+                                (context, index) => _SourceCard(
                                   source: sources[index],
                                   compact: true,
                                 ),
-                              )
-                            : ListView.builder(
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                padding: const EdgeInsets.only(
-                                  bottom: 96,
-                                  top: 4,
-                                ),
-                                itemCount: sources.length,
-                                itemBuilder: (context, index) =>
-                                    _SourceCard(source: sources[index]),
+                                childCount: sources.length,
                               ),
-                      ),
+                            ),
+                          )
+                        : SliverPadding(
+                            padding: const EdgeInsets.only(bottom: 96, top: 4),
+                            sliver: SliverList(
+                              delegate: SliverChildBuilderDelegate(
+                                (context, index) =>
+                                    _SourceCard(source: sources[index]),
+                                childCount: sources.length,
+                              ),
+                            ),
+                          ),
+                  ],
+                ),
               ),
-            ],
-          );
-        },
+            );
+          },
+        ),
       ),
     );
 

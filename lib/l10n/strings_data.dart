@@ -23,7 +23,7 @@ const Map<String, String> kStringsRu = {
   'libraryTitle': 'Библиотека',
   'libraryEmptyTitle': 'Добавьте первую публичную ссылку',
   'libraryEmptyBody':
-      'Вставьте публичную ссылку Яндекс Диска или Облака Mail.ru, отправьте её через системное меню «Поделиться» или откройте ссылку прямо в браузере с установленным Dazed. Аккаунт не требуется.',
+      'Вставьте публичную ссылку Яндекс Диска или Облака Mail.ru — приложение покажет содержимое и скачает файлы. Аккаунт не требуется.',
   'libraryEmptyCta': 'Добавить ссылку',
   'addLinkTooltip': 'Добавить ссылку',
   'searchSourcesHint': 'Поиск по сохранённым источникам',
@@ -134,6 +134,9 @@ const Map<String, String> kStringsRu = {
   'selDownloadAll': 'Скачать всё ({n})',
   'selSelectAll': 'Выбрать все файлы',
   'selExit': 'Отменить выбор',
+  // Волна 3 (аудит 6.8): динамическая озвучка FAB мультивыбора.
+  'selFabSemantic': 'Скачать выбранные файлы: {n}',
+  'selFabSemanticSize': 'Скачать выбранные файлы: {n}, {size}',
   'selQueued': 'В очередь добавлено: {n}',
   'downloadedBadge': 'Скачано',
   'selectedLabel': 'Выбрано',
@@ -166,6 +169,11 @@ const Map<String, String> kStringsRu = {
   'obSemantic1': 'Шаг 1 из 3: вставка ссылки',
   'obSemantic2': 'Шаг 2 из 3: просмотр содержимого',
   'obSemantic3': 'Шаг 3 из 3: скачивание файлов',
+  // Волна 3 (аудит 5.7): карточка первого запуска над пустой библиотекой.
+  'obCardText':
+      'Вставьте публичную ссылку — приложение покажет и скачает файлы. Без аккаунта.',
+  'obCardGotIt': 'Понятно',
+  'obCardHow': 'Как это работает',
   'exportSuccess': 'Файл сохранён в выбранное место',
   'exportFailed':
       'Не удалось сохранить: место недоступно или отказано в доступе',
@@ -183,6 +191,10 @@ const Map<String, String> kStringsRu = {
   'playerPause': 'Пауза',
   'playerFullscreen': 'Полноэкранный режим',
   'playerSpeed': 'Скорость',
+  // Волна 3 (аудит 6.7): DoubleTap-зоны ±10 с и «Продолжаем с 12:34».
+  'playerSeekBack10': 'Перемотать на 10 секунд назад',
+  'playerSeekForward10': 'Перемотать на 10 секунд вперёд',
+  'playerResume': 'Продолжаем с {t}',
   'photoLoadFailed': 'Не удалось загрузить изображение',
   'videoUnsupported':
       'Формат видео не поддерживается. Попробуйте открыть во внешнем приложении.',
@@ -352,7 +364,7 @@ const Map<String, String> kStringsEn = {
   'libraryTitle': 'Library',
   'libraryEmptyTitle': 'Add your first public link',
   'libraryEmptyBody':
-      'Paste a Yandex Disk or Mail.ru Cloud public link, share it to Dazed from any app, or open the link in a browser with Dazed installed. No account required.',
+      'Paste a Yandex Disk or Mail.ru Cloud public link — the app shows the contents and downloads the files. No account required.',
   'libraryEmptyCta': 'Add link',
   'addLinkTooltip': 'Add link',
   'searchSourcesHint': 'Search saved sources',
@@ -467,6 +479,9 @@ const Map<String, String> kStringsEn = {
   'selDownloadAll': 'Download all ({n})',
   'selSelectAll': 'Select all files',
   'selExit': 'Clear selection',
+  // Wave 3 (audit 6.8): dynamic screen-reader label of the selection FAB.
+  'selFabSemantic': 'Download selected files: {n}',
+  'selFabSemanticSize': 'Download selected files: {n}, {size}',
   'selQueued': 'Queued: {n}',
   'downloadedBadge': 'Downloaded',
   'selectedLabel': 'Selected',
@@ -499,6 +514,11 @@ const Map<String, String> kStringsEn = {
   'obSemantic1': 'Step 1 of 3: paste a link',
   'obSemantic2': 'Step 2 of 3: browse contents',
   'obSemantic3': 'Step 3 of 3: download files',
+  // Wave 3 (audit 5.7): first-launch card over the empty library.
+  'obCardText':
+      'Paste a public link — the app shows and downloads the files. No account.',
+  'obCardGotIt': 'Got it',
+  'obCardHow': 'How it works',
   'exportSuccess': 'File saved to the chosen location',
   'exportFailed':
       'Could not save: destination unavailable or permission denied',
@@ -516,6 +536,10 @@ const Map<String, String> kStringsEn = {
   'playerPause': 'Pause',
   'playerFullscreen': 'Fullscreen',
   'playerSpeed': 'Speed',
+  // Wave 3 (audit 6.7): DoubleTap ±10 s zones and the resume hint.
+  'playerSeekBack10': 'Rewind 10 seconds',
+  'playerSeekForward10': 'Forward 10 seconds',
+  'playerResume': 'Resuming at {t}',
   'photoLoadFailed': 'Could not load the image',
   'videoUnsupported':
       'Video format is not supported. Try opening in an external app.',

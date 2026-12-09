@@ -16,6 +16,9 @@ import '../../../core/text/search_normalizer.dart';
 import '../../../core/media/preview_cache.dart';
 import '../../../core/util/file_size.dart';
 import '../../../design_system/components.dart';
+import '../../../design_system/dazed_tokens.dart';
+import '../../../design_system/frosted_glass.dart';
+import '../../../design_system/morphing_fab.dart';
 import '../../../design_system/tokens.dart';
 import '../../../l10n/strings.dart';
 import '../../../providers/contract/cloud_provider.dart';
@@ -56,6 +59,10 @@ Future<void> enqueueFiles(
 /// Волна 2 (аудит): сортировка в bottom sheet — поля списком с радио,
 /// направление отдельным сегментом. Единственная точка правды состояния —
 /// FolderSort в контроллере.
+///
+/// Волна 3 (аудит 5.10): лист — Frosted Glass с tint 90% (blur дорог на
+/// слабых устройствах — правило брифа), появление — пружина снизу 300 мс,
+/// высота ≤ 50% экрана, ручка 32×4.
 Future<void> showSortSheet(
   BuildContext context,
   WidgetRef ref,
@@ -66,71 +73,177 @@ Future<void> showSortSheet(
   final notifier = ref.read(folderControllerProvider(sourceId).notifier);
   await showModalBottomSheet<void>(
     context: context,
-    showDragHandle: true,
-    builder: (sheetContext) {
-      var sort = current;
-      return StatefulBuilder(
-        builder: (sheetContext, setSheetState) => Padding(
-          padding: const EdgeInsets.fromLTRB(0, 0, 0, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-                child: Text(
-                  s.sortSheetTitle,
-                  style: Theme.of(sheetContext).textTheme.titleMedium,
+    backgroundColor: Colors.transparent,
+    elevation: 0,
+    builder: (sheetContext) =>
+        _SortSheet(current: current, notifier: notifier, s: s),
+  );
+}
+
+class _SortSheet extends StatefulWidget {
+  const _SortSheet({
+    required this.current,
+    required this.notifier,
+    required this.s,
+  });
+
+  final FolderSort current;
+  final FolderController notifier;
+  final Strings s;
+
+  @override
+  State<_SortSheet> createState() => _SortSheetState();
+}
+
+class _SortSheetState extends State<_SortSheet>
+    with SingleTickerProviderStateMixin {
+  late FolderSort _sort = widget.current;
+
+  // Появление листа — пружина снизу 300 мс (аудит 5.10).
+  late final AnimationController _pop = AnimationController.unbounded(
+    vsync: this,
+    value: 0,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _pop.animateSpring(
+        DazedTokens.of(context).spring,
+        animationsEnabled: !MediaQuery.disableAnimationsOf(context),
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _pop.dispose();
+    super.dispose();
+  }
+
+  void _apply(FolderSort value) {
+    setState(() => _sort = value);
+    widget.notifier.setSort(value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.s;
+    final theme = Theme.of(context);
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            // Раздел 6.9: высота листа ≤ 50% экрана.
+            maxHeight: MediaQuery.sizeOf(context).height * 0.5,
+          ),
+          child: AnimatedBuilder(
+            animation: _pop,
+            builder: (context, child) {
+              final t = _pop.value.clamp(0.0, 1.0);
+              return Opacity(
+                opacity: t.clamp(0.0, 1.0),
+                child: Transform.translate(
+                  offset: Offset(0, (1 - t) * 24),
+                  child: child,
                 ),
-              ),
-              RadioGroup<FolderSortField>(
-                groupValue: sort.field,
-                onChanged: (value) {
-                  if (value == null) return;
-                  setSheetState(() {
-                    sort = FolderSort(value, sort.direction);
-                  });
-                  notifier.setSort(FolderSort(value, sort.direction));
-                },
+              );
+            },
+            child: FrostedGlass(
+              tintOpacity: 0.90,
+              padding: const EdgeInsets.fromLTRB(0, 8, 0, 24),
+              child: SingleChildScrollView(
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final field in FolderSortField.values)
-                      RadioListTile<FolderSortField>(
-                        value: field,
-                        title: Text(sortLabel(field, s)),
+                    // Ручка 32×4 (раздел 6.9) — прозрачный фон листа
+                    // больше не рисует штатную ручку.
+                    Center(
+                      child: Container(
+                        width: 32,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.onSurfaceVariant,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
                       ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                      child: Text(
+                        s.sortSheetTitle,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
+                    RadioGroup<FolderSortField>(
+                      groupValue: _sort.field,
+                      onChanged: (value) {
+                        if (value == null) return;
+                        _apply(FolderSort(value, _sort.direction));
+                      },
+                      child: Column(
+                        children: [
+                          for (final field in FolderSortField.values)
+                            RadioListTile<FolderSortField>(
+                              value: field,
+                              title: Text(sortLabel(field, s)),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 16),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: SegmentedButton<FolderSortDirection>(
+                        segments: [
+                          ButtonSegment(
+                            value: FolderSortDirection.ascending,
+                            label: Text(s.sortSheetAsc),
+                          ),
+                          ButtonSegment(
+                            value: FolderSortDirection.descending,
+                            label: Text(s.sortSheetDesc),
+                          ),
+                        ],
+                        selected: {_sort.direction},
+                        onSelectionChanged: (selection) =>
+                            _apply(FolderSort(_sort.field, selection.first)),
+                      ),
+                    ),
                   ],
                 ),
               ),
-              const Divider(height: 16),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: SegmentedButton<FolderSortDirection>(
-                  segments: [
-                    ButtonSegment(
-                      value: FolderSortDirection.ascending,
-                      label: Text(s.sortSheetAsc),
-                    ),
-                    ButtonSegment(
-                      value: FolderSortDirection.descending,
-                      label: Text(s.sortSheetDesc),
-                    ),
-                  ],
-                  selected: {sort.direction},
-                  onSelectionChanged: (selection) {
-                    setSheetState(
-                      () => sort = FolderSort(sort.field, selection.first),
-                    );
-                    notifier.setSort(FolderSort(sort.field, selection.first));
-                  },
-                ),
-              ),
-            ],
+            ),
           ),
         ),
-      );
-    },
+      ),
+    );
+  }
+}
+
+/// Динамическая Semantics-метка FAB мультивыбора (аудит 6.8: «Скачать
+/// выбранные файлы, 2 файла, 2,6 гигабайта»). Размер — сумма известных
+/// размеров; если размеры неизвестны — метка без суммы. Чистая функция.
+String selectedSemanticsLabel(List<CloudItem> files, Strings s) {
+  final size = files.fold<int>(0, (sum, item) => sum + (item.size ?? 0));
+  if (size <= 0) {
+    return s.selFabSemantic.replaceAll('{n}', '${files.length}');
+  }
+  final format = FileSizeFormat(
+    kb: s.unitKb,
+    mb: s.unitMb,
+    gb: s.unitGb,
+    bytes: s.unitBytes,
+    tb: s.unitTb,
   );
+  return s.selFabSemanticSize
+      .replaceAll('{n}', '${files.length}')
+      .replaceAll('{size}', format.format(size));
 }
 
 /// Экран «Папка»: название, breadcrumb, поиск в загруженном, сортировка,
@@ -152,10 +265,23 @@ class FolderScreen extends ConsumerStatefulWidget {
 class _FolderScreenState extends ConsumerState<FolderScreen> {
   final TextEditingController _search = TextEditingController();
 
+  /// Волна 3: FAB мультивыбора в состоянии loading — постановка в очередь.
+  bool _enqueuing = false;
+
   @override
   void dispose() {
     _search.dispose();
     super.dispose();
+  }
+
+  Future<void> _downloadSelected(List<CloudItem> files) async {
+    setState(() => _enqueuing = true);
+    await enqueueFiles(context, ref, widget.sourceId, files);
+    if (!mounted) return;
+    ref
+        .read(folderControllerProvider(widget.sourceId).notifier)
+        .exitSelection();
+    if (mounted) setState(() => _enqueuing = false);
   }
 
   @override
@@ -164,6 +290,25 @@ class _FolderScreenState extends ConsumerState<FolderScreen> {
     final folder = ref.watch(folderControllerProvider(widget.sourceId));
 
     return Scaffold(
+      // Волна 3 (аудит 6.8): в мультивыборе FAB «Скачать (N)» — морф
+      // формы в пилюлю 28, loading при постановке в очередь, dynamic
+      // Semantics с суммой. FAB уступает место панели действий: скачало
+      // приложение-кнопку appbar больше нет — один CTA скачивания.
+      floatingActionButton: folder.maybeWhen(
+        data: (state) {
+          if (!state.selection.isActive) return null;
+          final files = state.selection.downloadableFrom(state.items);
+          return MorphingFab(
+            shape: MorphFabShape.pill,
+            icon: Icons.download_outlined,
+            label: s.selDownload.replaceAll('{n}', '${files.length}'),
+            semanticLabel: selectedSemanticsLabel(files, s),
+            loading: _enqueuing,
+            onPressed: files.isEmpty ? null : () => _downloadSelected(files),
+          );
+        },
+        orElse: () => null,
+      ),
       appBar: AppBar(
         title: folder.when(
           loading: () => const SizedBox.shrink(),
@@ -183,25 +328,14 @@ class _FolderScreenState extends ConsumerState<FolderScreen> {
             final notifier = ref.read(
               folderControllerProvider(widget.sourceId).notifier,
             );
-            // Режим мультивыбора (v0.1.16): выбрать все / скачать / выход.
+            // Режим мультивыбора (v0.1.16): выбрать все / выход; скачивание
+            // — на FAB-пилюле (волна 3), не дублем в appbar.
             if (state.selection.isActive) {
               return [
                 IconButton(
                   tooltip: s.selSelectAll,
                   icon: const Icon(Icons.select_all_outlined),
                   onPressed: notifier.selectAllFiles,
-                ),
-                IconButton(
-                  tooltip: s.selDownload.replaceAll(
-                    '{n}',
-                    '${state.selection.downloadableFrom(state.items).length}',
-                  ),
-                  icon: const Icon(Icons.download_outlined),
-                  onPressed: () async {
-                    final files = state.selection.downloadableFrom(state.items);
-                    await enqueueFiles(context, ref, widget.sourceId, files);
-                    notifier.exitSelection();
-                  },
                 ),
                 IconButton(
                   tooltip: s.selExit,

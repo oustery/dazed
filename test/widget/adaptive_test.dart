@@ -108,16 +108,17 @@ void main() {
   ) async {
     await pumpWithWidth(tester, 700, sources: [seedSource()]);
     expect(find.byType(NavigationRail), findsOneWidget);
-    // Список, а не сетка: сетка только от 840 dp.
-    expect(find.byType(GridView), findsNothing);
-    expect(find.byType(ListView), findsWidgets);
+    // Список, а не сетка: сетка только от 840 dp. Волна 3: список —
+    // слайвер (CustomScrollView + стеклянная шапка при скролле).
+    expect(find.byType(SliverGrid), findsNothing);
+    expect(find.byType(SliverList), findsWidgets);
     expect(find.text('Source One'), findsOneWidget);
   });
 
   testWidgets('>=840 dp: сетка карточек источников (R-03)', (tester) async {
     await pumpWithWidth(tester, 1000, sources: [seedSource()]);
     expect(find.byType(NavigationRail), findsOneWidget);
-    expect(find.byType(GridView), findsOneWidget);
+    expect(find.byType(SliverGrid), findsOneWidget);
     expect(find.text('Source One'), findsOneWidget);
   });
 

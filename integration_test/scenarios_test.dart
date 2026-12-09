@@ -98,9 +98,11 @@ void main() {
     addTearDown(container.dispose);
     await pumpApp(tester, container);
 
-    // Пустая библиотека: заголовок и CTA.
+    // Пустая библиотека: заголовок и карточка первого запуска (волна 3).
     expect(find.text(en.libraryEmptyTitle), findsOneWidget);
-    expect(find.text(en.libraryEmptyCta), findsWidgets);
+    expect(find.text(en.obCardText), findsOneWidget);
+    // FAB скрыт в пустом состоянии — один CTA, поле ссылки (аудит 6.8).
+    expect(find.text(en.libraryEmptyCta), findsNothing);
 
     // Навигация: экран настроек и загрузок доступны с главного.
     await tester.tap(find.byTooltip(en.settingsTooltip));
@@ -120,7 +122,14 @@ void main() {
     addTearDown(container.dispose);
     await pumpApp(tester, container);
 
-    await tester.tap(find.text(en.libraryEmptyCta).first);
+    // Волна 1/3: CTA — поле приёма ссылки на главном экране. Валидная
+    // ссылка открывает экран добавления с предзаполнением.
+    await tester.enterText(
+      find.byType(TextField).first,
+      'https://disk.yandex.ru/d/testpublic',
+    );
+    await tester.pump(const Duration(milliseconds: 400)); // дебаунс валидации
+    await tester.tap(find.text(en.libLinkOpen));
     await tester.pumpAndSettle();
     expect(find.text(en.addTitle), findsOneWidget);
 

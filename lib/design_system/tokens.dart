@@ -35,6 +35,9 @@ abstract final class Ds {
   // Минимальная зона нажатия (доступность)
   static const double minTouchTarget = 48;
 
+  // Волна 3 (раздел 6.8 аудита): минимальный размер FAB — 56×56 dp.
+  static const double fabExtent = 56;
+
   // R-19: моноширинный размер диагностики выведен в токен — прежде
   // fontSize: 11 дублировался литералом в диалоге диагностики.
   static const double fontMono = 11;

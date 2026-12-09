@@ -7,6 +7,7 @@ import 'package:flutter/cupertino.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'dazed_tokens.dart';
 import 'tokens.dart';
 
 /// Темы «Quiet Orbit»: строгий Material 3, графитовые поверхности и мягкое
@@ -153,6 +154,10 @@ ThemeData _base(ColorScheme scheme, Color surfaceContainer) {
       thickness: 1,
       space: 1,
     ),
+    // Волна 3 (аудит 5.10): токены Expressive — формы/стекло/движение —
+    // часть ThemeData: экраны берут их через DazedTokens.of(context),
+    // хардкод значений на экранах запрещён.
+    extensions: [DazedTokens.fromScheme(scheme)],
     visualDensity: VisualDensity.standard,
   );
 }
