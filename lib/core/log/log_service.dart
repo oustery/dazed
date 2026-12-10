@@ -312,9 +312,11 @@ class LogService extends ChangeNotifier {
     final lines = List.of(_pendingLines);
     _pendingLines.clear();
     try {
-      // Ротация: при превышении лимита оставляем свежую половину строк.
+      // Ротация: при превышении лимита оставляем свежую половину строк
+      // (BUG-011: прежде файл читался дважды за один flush).
       if (file.existsSync() && file.lengthSync() > _fileMaxBytes) {
-        final kept = _readLines(file).skip(_readLines(file).length ~/ 2);
+        final existing = _readLines(file);
+        final kept = existing.skip(existing.length ~/ 2);
         file.writeAsStringSync('${kept.join('\n')}\n', flush: true);
       }
       file.writeAsStringSync(

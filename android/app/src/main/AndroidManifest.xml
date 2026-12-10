@@ -7,13 +7,23 @@
     <!-- Установка подписанного APK обновления (только GitHub-дистрибуция,
          установка всегда подтверждается пользователем в системном UI) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Foreground-служба загрузок (R-01, BUG-003): приоритет процесса,
+         пока идут загрузки; тип dataSync обязателен для targetSdk 34+,
+         WAKE_LOCK — для частичного wake lock в DownloadForegroundService -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
         android:label="Dazed"
         android:name="${applicationName}"
+        android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round">
+        <!-- allowBackup=false (BUG-005): публичные ссылки трактуются проектом
+             как секреты доступа (раздел 8 плана) и не должны уходить в
+             облачный/adb-бэкап вместе с library.json и queue.json -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -56,6 +66,13 @@
                 <data android:scheme="https" android:host="cloud.mail.ru"/>
             </intent-filter>
         </activity>
+        <!-- Foreground-служба загрузок (R-01). Без записи в манифесте
+             startForegroundService падал с ActivityNotFoundException, Kotlin
+             глотал ошибку и служба никогда не стартовала (BUG-003) -->
+        <service
+            android:name=".DownloadForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <!-- Экспорт готовых файлов через SAF; временные данные приложения
              недоступны посторонним приложениям -->
         <provider

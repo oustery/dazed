@@ -54,6 +54,9 @@ class _FakeProvider implements CloudProvider {
   CancellationToken? capturedToken;
   final List<List<CloudItem>> pages;
 
+  /// BUG-006: какие сортировки приходили от контроллера.
+  final List<FolderSort?> receivedSorts = [];
+
   _FakeProvider(this.pages);
 
   @override
@@ -90,6 +93,7 @@ class _FakeProvider implements CloudProvider {
   }) async {
     capturedToken = cancelToken;
     listCalls++;
+    receivedSorts.add(sort);
     // Небольшая пауза: даём тесту возможность отменить в полёте.
     await Future<void>.delayed(const Duration(milliseconds: 5));
     if (offset >= pages.length * 50) {
@@ -305,6 +309,48 @@ void main() {
       container.dispose();
       // Ошибок в тестовый вывод не выброшено: CancelledError не «загрязняет»
       // состояние после dispose (проверка отсутствия краша).
+    },
+  );
+
+  test(
+    'BUG-006: смена сортировки пересобирает страницу и переживает refresh',
+    () async {
+      final provider = _FakeProvider([
+        [pageItem('b'), pageItem('a')],
+      ]);
+      final container = await _makeContainer(provider, cache);
+      addTearDown(container.dispose);
+
+      await container.read(folderControllerProvider('src1').future);
+      final notifier = container.read(
+        folderControllerProvider('src1').notifier,
+      );
+
+      // Смена сортировки: пересборка с новым ключом (кеш включает sort),
+      // фейковый провайдер получает sort=descending и отдаёт страницу в
+      // новом порядке — серверная сортировка.
+      await notifier.setSort(
+        const FolderSort(FolderSortField.name, FolderSortDirection.descending),
+      );
+      await container.read(folderControllerProvider('src1').future);
+      final after = container.read(folderControllerProvider('src1')).value;
+      expect(after!.sort.direction, FolderSortDirection.descending);
+      expect(after.items.map((i) => i.name), ['b', 'a']);
+      expect(
+        provider.receivedSorts.any(
+          (s) => s?.direction == FolderSortDirection.descending,
+        ),
+        isTrue,
+        reason:
+            'провайдер должен быть перезапрошен с новым sort '
+            '( прежде setSort менял только флаг в state',
+      );
+
+      // Выбор сортировки переживает refresh (прежде сбрасывался на «имя ↕»).
+      await notifier.refresh();
+      await container.read(folderControllerProvider('src1').future);
+      final refreshed = container.read(folderControllerProvider('src1')).value;
+      expect(refreshed!.sort.direction, FolderSortDirection.descending);
     },
   );
 }

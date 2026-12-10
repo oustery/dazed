@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -124,7 +125,7 @@ class AppHttpClient {
     UrlGuard? guard,
     // v0.1.9: версия в UA — литерал, но тест test/core/app_http_test.dart
     // сверяет её с pubspec (упреждение дрейфа версий между релизами).
-    this.userAgent = 'Dazed/0.1.23 (public cloud links library)',
+    this.userAgent = 'Dazed/0.1.24 (public cloud links library)',
     this.maxRedirects = 5,
     bool Function(Uri uri)? hostValidator,
     int? maxConcurrentGets,
@@ -362,7 +363,13 @@ class AppHttpClient {
     throw NetworkError('too-many-redirects');
   }
 
-  void close() => client.close();
+  void close() {
+    client.close();
+    // BUG-009: plain-клиент ленивый — закрываем, только если создавался,
+    // чтобы close() не поднимал его заново.
+    _plainClient?.close();
+    _plainClient = null;
+  }
 }
 
 /// Ответ с полным телом.
@@ -377,7 +384,11 @@ class GuardedResponse {
   final Map<String, String> headers;
   final Uint8List bodyBytes;
 
-  String get bodyText => String.fromCharCodes(bodyBytes);
+  /// Тело как текст. Серверы провайдеров и GitHub отдают UTF-8:
+  /// String.fromCharCodes превращал каждый байт в отдельный code unit
+  /// и портил кириллицу (BUG-001) — декодируем по UTF-8, битые
+  /// последовательности заменяются, а не роняют разбор.
+  String get bodyText => utf8.decode(bodyBytes, allowMalformed: true);
 
   /// Заголовок без учёта регистра.
   String? header(String name) {
