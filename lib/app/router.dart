@@ -5,6 +5,7 @@ import 'app.dart';
 import '../core/log/log_service.dart';
 import '../features/library/presentation/add_link_screen.dart';
 import '../features/library/presentation/library_screen.dart';
+import '../features/feed/presentation/feed_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/downloads/presentation/downloads_screen.dart';
 import '../features/browser/presentation/folder_screen.dart';
@@ -44,6 +45,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             name: 'add-link',
             builder: (context, state) =>
                 AddLinkScreen(initialUrl: state.uri.queryParameters['url']),
+          ),
+          // Фидбек 2026-12-10 (п.5): общая лента всех файлов всех ссылок.
+          GoRoute(
+            path: 'feed',
+            name: 'feed',
+            builder: (context, state) => const FeedScreen(),
           ),
           GoRoute(
             path: 'downloads',

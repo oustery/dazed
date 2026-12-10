@@ -167,6 +167,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ),
       ),
       actions: [
+        // Фидбек 2026-12-10 (п.5): общая лента всех файлов всех ссылок.
+        IconButton(
+          tooltip: s.feedTitle,
+          icon: const Icon(Icons.auto_awesome_motion_outlined),
+          onPressed: () => context.push('/feed'),
+        ),
         IconButton(
           tooltip: s.downloadsTitle,
           icon: const Icon(Icons.download_outlined),

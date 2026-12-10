@@ -24,37 +24,10 @@ import '../../../l10n/strings.dart';
 import '../../../providers/contract/cloud_provider.dart';
 import '../../diagnostics/network_diagnostics.dart';
 import '../../downloads/application/downloads_controller.dart';
+import '../../downloads/application/enqueue_files.dart';
 import '../../settings/application/settings_controller.dart';
-import '../../library/application/library_controller.dart';
 import '../application/folder_controller.dart';
 import '../../downloads/domain/download_task.dart';
-
-/// Постановка файлов в очередь (v0.1.16): одиночное скачивание,
-/// мультивыбор и «Скачать всё» используют один путь.
-Future<void> enqueueFiles(
-  BuildContext context,
-  WidgetRef ref,
-  String sourceId,
-  List<CloudItem> items,
-) async {
-  final library = ref.read(libraryControllerProvider).value;
-  final source = library?.sources.where((s) => s.id == sourceId).firstOrNull;
-  if (source == null) return;
-  final s = ref.read(stringsProvider);
-  final queued = await ref
-      .read(downloadsControllerProvider.notifier)
-      .addDownloadMany(source, items);
-  if (!context.mounted) return;
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text(s.selQueued.replaceAll('{n}', '$queued')),
-      action: SnackBarAction(
-        label: s.snackbarOpen,
-        onPressed: () => context.push('/downloads'),
-      ),
-    ),
-  );
-}
 
 /// Волна 2 (аудит): сортировка в bottom sheet — поля списком с радио,
 /// направление отдельным сегментом. Единственная точка правды состояния —
