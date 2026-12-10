@@ -28,9 +28,11 @@ void main() {
       expect(restored.resumable, isTrue);
     });
 
-    test('активные статусы после перезапуска становятся paused', () {
-      // Восстановление после убийства процесса (раздел 7 плана, п. 7):
-      // соединения не выживают — задача честно помечается паузой.
+    test('активные статусы сохраняются — очередь возобновляется сама', () {
+      // BUG-002: after process death running/queued/waitingWifi должны
+      // пережить восстановление: build() возвращает running в очередь,
+      // а queued/waitingWifi подхватывает _pump() — журнал докачивает
+      // с места обрыва без действия пользователя.
       for (final status in [
         DownloadStatus.running,
         DownloadStatus.queued,
@@ -47,8 +49,24 @@ void main() {
           receivedBytes: 10,
         );
         final restored = DownloadTask.fromJson(task.toJson());
-        expect(restored.status, DownloadStatus.paused);
+        expect(restored.status, status);
       }
+    });
+
+    test('неизвестное имя статуса — fail-safe в paused', () {
+      // Статус из будущей версии приложения: старая сборка не должна
+      // пытаться его запускать.
+      final restored = DownloadTask.fromJson(<String, dynamic>{
+        'id': 't',
+        'sourceId': 's',
+        'providerName': 'yandexDisk',
+        'sourceUrl': 'https://disk.yandex.ru/d/x',
+        'identity': '',
+        'fileName': 'f',
+        'status': 'mystery',
+        'receivedBytes': 10,
+      });
+      expect(restored.status, DownloadStatus.paused);
     });
 
     test('завершённые статусы сохраняются', () {

@@ -145,6 +145,13 @@ class FolderState {
 class FolderController extends FamilyAsyncNotifier<FolderState, String> {
   late ProviderRegistry _registry;
 
+  /// BUG-006: выбранная сортировка живёт в контроллере — она переживает
+  /// пересборку (refresh/SWR/смена сортировки) и не сбрасывается на «имя ↕».
+  FolderSort _sort = const FolderSort(
+    FolderSortField.name,
+    FolderSortDirection.ascending,
+  );
+
   /// R-02: отменяется при dispose контроллера (уход с экрана, переход в
   /// другую папку через invalidate) — пагинация перестаёт тратить лимиты.
   CancellationToken? _cancelToken;
@@ -191,10 +198,7 @@ class FolderController extends FamilyAsyncNotifier<FolderState, String> {
           (ref.read(sharedPreferencesProvider).getString('folder.view') ??
               'list') ==
           'grid',
-      sort: const FolderSort(
-        FolderSortField.name,
-        FolderSortDirection.ascending,
-      ),
+      sort: _sort,
       query: '',
       isRootFile: resolved.isRootFile,
     );
@@ -500,7 +504,17 @@ class FolderController extends FamilyAsyncNotifier<FolderState, String> {
   Future<void> setSort(FolderSort sort) async {
     final current = state.value;
     if (current == null) return;
-    state = AsyncData(current.copyWith(sort: sort));
+    if (current.sort.field == sort.field &&
+        current.sort.direction == sort.direction) {
+      return;
+    }
+    // BUG-006: смена сортировки пересобирает страницу. Ключ кеша включает
+    // sort: для серверной сортировки (Яндекс) страница запрашивается у
+    // провайдера заново, для клиентской (Mail.ru) FolderMerger
+    // пересортировывает накопленное. Прежде менялся только флаг в state —
+    // порядок на экране не обновлялся до следующей догрузки.
+    _sort = sort;
+    ref.invalidateSelf();
   }
 
   void toggleView() {

@@ -39,9 +39,12 @@ Future<void> runUpdateCheck(
     ),
   );
 
+  // Навигатор захватываем до await (BUG-007): диалог живёт на корневом
+  // навигаторе и обязан закрыться, даже если исходный экран ушёл из дерева
+  // за время проверки.
+  final navigator = Navigator.of(context);
   final result = await service.check(force: force);
-  if (!context.mounted) return;
-  Navigator.of(context).pop();
+  navigator.pop();
 
   switch (result) {
     case UpdateAvailable():
@@ -137,7 +140,9 @@ Future<void> _offerUpdate(
   } catch (_) {
     apkPath = null;
   }
-  if (!context.mounted) return;
+  // Диалог загрузки закрываем по захваченному навигатору всегда (BUG-007):
+  // context мог размонтироваться за время загрузки APK, но диалог на
+  // навигаторе от этого не зависит.
   navigator.pop();
 
   if (apkPath == null) {

@@ -147,8 +147,16 @@ class _PreviewImageState extends ConsumerState<PreviewImage> {
   String? _loadedUrl;
 
   @override
-  void dispose() {
-    super.dispose();
+  void didUpdateWidget(PreviewImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // BUG-008: ListView.builder без ключей переиспользует state при смене
+    // url — сбрасываем результат, иначе под новым элементом до конца
+    // загрузки показывалось превью прежнего элемента.
+    if (oldWidget.url != widget.url) {
+      _file = null;
+      _loading = false;
+      _loadedUrl = null;
+    }
   }
 
   @override
@@ -196,16 +204,19 @@ class _PreviewImageState extends ConsumerState<PreviewImage> {
   );
 
   Future<void> _load() async {
+    final url = widget.url!;
     try {
       final cache = await ref.read(previewCacheProvider.future);
-      final file = await cache.fetch(widget.url!);
-      if (mounted && file != null) {
+      final file = await cache.fetch(url);
+      // BUG-008: ответ устарел, если url элемента уже сменился — чужой файл
+      // не должен попадать в переиспользованный state.
+      if (mounted && file != null && widget.url == url) {
         setState(() => _file = file);
       }
     } catch (_) {
       // Тишина: превью не критично.
     } finally {
-      if (mounted) {
+      if (mounted && widget.url == url) {
         setState(() => _loading = false);
       }
     }

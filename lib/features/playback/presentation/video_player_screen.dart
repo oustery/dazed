@@ -187,12 +187,19 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
   }
 
   void _onPlayerUpdate() {
+    // BUG-004: слушатель — единственный источник обновлений хрома во время
+    // воспроизведения (позиция слайдера, таймкод, иконка play/pause).
+    // Прежде setState делался только при ошибке — панель замирала и
+    // «оживала» лишь по тапу или при скрытии по таймеру.
+    if (!mounted) return;
     final controller = _controller;
     if (controller == null) return;
-    if (controller.value.hasError && mounted) {
+    if (controller.value.hasError) {
       setState(() => _errorCode = 'network');
       _savePosition();
+      return;
     }
+    setState(() {});
   }
 
   Future<void> _savePosition() async {

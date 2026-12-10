@@ -105,15 +105,15 @@ class DownloadTask {
 
   static DownloadTask fromJson(Map<String, dynamic> json) {
     final statusName = json['status'] as String? ?? 'queued';
-    // После перезапуска процесса активные задачи становятся paused:
-    // механизм возобновления опирается на журнал, а не на соединение.
+    // Активные статусы сохраняются как есть (BUG-002): build()
+    // DownloadsController возвращает running в очередь, queued/waitingWifi
+    // подхватывает _pump() — очередь автоматически возобновляется после
+    // перезапуска процесса, журнал докачивает с места обрыва. Неизвестное
+    // имя статуса — fail-safe в paused.
     final status = DownloadStatus.values
         .where((v) => v.name == statusName)
         .firstOrNull;
     final restored = switch (status) {
-      DownloadStatus.running ||
-      DownloadStatus.queued ||
-      DownloadStatus.waitingWifi ||
       null => DownloadStatus.paused,
       DownloadStatus v => v,
     };

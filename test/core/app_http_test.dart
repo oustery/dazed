@@ -31,6 +31,27 @@ void main() {
       client.close();
     });
 
+    test('BUG-001: bodyText декодирует UTF-8 (кириллица)', () async {
+      // Тела провайдеров и GitHub — UTF-8: String.fromCharCodes собирал из
+      // байтов кириллицы mojibake (evidence-тест QA-сессии 2026-12-10).
+      final client = AppHttpClient(
+        client: MockRedirectClient(
+          redirects: const {},
+          finalBodies: {
+            'https://cloclo51.cloud.mail.ru/public/abc/g/x':
+                '{"name": "Летний архив", "note": "ёЁ"}',
+          },
+        ),
+        hostValidator: (_) => true,
+      );
+      final resp = await client.get(
+        Uri.parse('https://cloclo51.cloud.mail.ru/public/abc/g/x'),
+      );
+      expect(resp.status, 200);
+      expect(resp.bodyText, '{"name": "Летний архив", "note": "ёЁ"}');
+      client.close();
+    });
+
     test('редирект на недоверенный хост запрещён', () async {
       final client = AppHttpClient(
         client: MockRedirectClient(

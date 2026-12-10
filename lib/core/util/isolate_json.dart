@@ -16,7 +16,11 @@ const int _isolateThresholdBytes = 64 * 1024;
 /// Формат ошибки не меняется: FormatException из изолята прилетает как
 /// обычное исключение и переводится в ProviderChangedError на месте вызова.
 Future<Map<String, dynamic>> decodeJsonMap(String text) async {
-  if (text.length < _isolateThresholdBytes) {
+  // Порог — по БАЙТАМ UTF-8 (BUG-010): text.length — UTF-16-символы,
+  // кириллический ответ из 40 тысяч символов весит ~80 КБ байт и прежде
+  // попадал в разбор в main-изоляте.
+  final bytes = utf8.encode(text);
+  if (bytes.length < _isolateThresholdBytes) {
     return jsonDecode(text) as Map<String, dynamic>;
   }
   return Isolate.run(() => jsonDecode(text) as Map<String, dynamic>);

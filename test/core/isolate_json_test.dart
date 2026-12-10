@@ -38,4 +38,27 @@ void main() {
     final big = '{broken:${'x' * 70000}';
     await expectLater(decodeJsonMap(big), throwsA(isA<FormatException>()));
   });
+
+  test('BUG-010: порог по байтам UTF-8 — кириллица уходит в изолят', () async {
+    // Ответ, у которого UTF-16-символов меньше 64 КБ, а UTF-8-байтов
+    // больше: прежде проверка text.length отправляла его в разбор
+    // в main-изоляте.
+    final item = jsonEncode({
+      'type': 'file',
+      'name': 'Файл ${'ё' * 100}',
+      'size': 3370,
+      'mtime': 1788849976,
+      'weblink': 'abc/def/item.tar.gz',
+    });
+    final big =
+        '{"status":200,"body":{"type":"folder","list":['
+        '${List.generate(250, (_) => item).join(',')}]}}';
+    expect(big.length, lessThan(64 * 1024));
+    expect(utf8.encode(big).length, greaterThan(64 * 1024));
+
+    final result = await decodeJsonMap(big);
+    final list = (result['body'] as Map<String, dynamic>)['list'] as List;
+    expect(list.length, 250);
+    expect((list.first as Map)['name'], contains('ё'));
+  });
 }
