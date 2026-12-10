@@ -83,7 +83,8 @@
     "libapp",
     "jvmargs",
     "metaspace",
-    "unmute"
+    "unmute",
+    "nodpi"
   ],
   "ignorePaths": [
     "build/**",

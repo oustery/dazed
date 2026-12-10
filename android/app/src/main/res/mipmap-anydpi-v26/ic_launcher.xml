@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Orbit Aperture (раздел 4 плана): кольцо-орбита с разрывом, внутри —
-     буква D и намёк на кнопку воспроизведения. Индиго на графите,
-     один акцент, без мелких деталей. -->
+<!-- v0.1.23: монограмма «D» (пользовательская иконка). Фон — полный
+     битмап drawable-nodpi/ic_launcher_bg.png (маска обрежет углы),
+     foreground прозрачный — иначе вектор старой «орбиты» двоился бы
+     поверх монограммы. Monochrome остаётся вектором (themed icons). -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_launcher_background" />
-    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+    <background android:drawable="@drawable/ic_launcher_bg" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground_transparent" />
     <monochrome android:drawable="@drawable/ic_launcher_foreground" />
 </adaptive-icon>

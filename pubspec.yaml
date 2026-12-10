@@ -1,7 +1,14 @@
 name: dazed
 description: "Dazed — локальная библиотека публичных ссылок Яндекс Диска и Облака Mail.ru: просмотр и скачивание разрешённого контента без аккаунта."
 publish_to: "none"
-version: 0.1.22+1
+# Build number (= minor*1000+patch) обязан расти от релиза к релизу:
+# Flutter split-per-abi добавляет только ABI-смещение (v7a +1, arm64 +2),
+# поэтому versionCode APK = build*1000 + abiIndex. Прежде стояло «+1» в
+# каждом релизе — у v0.1.20..0.1.22 versionCode совпадал (1001/2001), и
+# сравнение apk.versionCode <= installed в UpdateService всегда давало
+# «версия актуальна»: обновление не находилось и не скачивалось.
+# v0.1.23+1023 → arm64 versionCode 1023002 > 2001 у установленной 0.1.22.
+version: 0.1.23+1023
 
 environment:
   sdk: ">=3.8.0 <4.0.0"
