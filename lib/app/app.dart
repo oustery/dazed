@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../design_system/customization.dart';
 import '../design_system/theme.dart';
 import '../core/log/log_service.dart';
 import '../features/browser/data/folder_cache.dart';
@@ -33,6 +34,7 @@ class DazedApp extends ConsumerStatefulWidget {
 class _DazedAppState extends ConsumerState<DazedApp>
     with WidgetsBindingObserver {
   bool _notifPermissionAsked = false;
+  bool _appIconReapplied = false;
 
   @override
   void initState() {
@@ -65,20 +67,34 @@ class _DazedAppState extends ConsumerState<DazedApp>
     await DazedPlatform.requestNotificationPermission();
   }
 
+  /// Фидбек п.7: повторное применение выбранной иконки после обновления
+  /// приложения — манифест сбрасывает enabled-состояние activity-alias,
+  /// а выбор хранится в настройках. Вызов идемпотентен.
+  Future<void> _reapplyAppIconOnce() async {
+    if (_appIconReapplied) return;
+    _appIconReapplied = true;
+    final variant = ref.read(settingsControllerProvider).appIcon;
+    if (variant != AppIconVariant.dazed) {
+      await DazedPlatform.setAppIcon(variant);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsControllerProvider);
     final router = ref.watch(routerProvider);
 
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _askNotificationPermissionOnce(),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _askNotificationPermissionOnce();
+      _reapplyAppIconOnce();
+    });
 
     return MaterialApp.router(
       title: 'Dazed',
       debugShowCheckedModeBanner: false,
-      theme: buildLightTheme(),
-      darkTheme: buildDarkTheme(),
+      // Фидбек п.7: выбранный шрифт передаётся в обе темы.
+      theme: buildLightTheme(font: settings.uiFont),
+      darkTheme: buildDarkTheme(font: settings.uiFont),
       themeMode: settings.themeMode,
       routerConfig: router,
     );

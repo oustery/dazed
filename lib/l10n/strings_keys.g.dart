@@ -79,6 +79,16 @@ mixin StringsKeysMixin {
   String get sortSize => get('sortSize');
   String get sortType => get('sortType');
   String get sortNatural => get('sortNatural');
+  String get fontLabel => get('fontLabel');
+  String get fontSystem => get('fontSystem');
+  String get iconLabel => get('iconLabel');
+  String get iconDefault => get('iconDefault');
+  String get iconHint => get('iconHint');
+  String get glassLabel => get('glassLabel');
+  String get glassDesc => get('glassDesc');
+  String get glassSigma => get('glassSigma');
+  String get glassNoise => get('glassNoise');
+  String get glassPreview => get('glassPreview');
   String get sortAscending => get('sortAscending');
   String get listTooltip => get('listTooltip');
   String get gridTooltip => get('gridTooltip');

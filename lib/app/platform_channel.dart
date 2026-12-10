@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
+import '../design_system/customization.dart';
+
 /// Мост к платформенному коду Android (MainActivity.kt).
 ///
 /// Все данные через канал считаются недоверенными входными данными
@@ -13,6 +15,22 @@ class DazedPlatform {
   static const EventChannel _intentChannel = EventChannel('dazed/intent');
 
   static Stream<String>? _intentStream;
+
+  /// Фидбек п.7: смена иконки приложения через activity-alias. Возвращает
+  /// false, если платформа не смогла применить вариант (канал отсутствует
+  /// в тестах/не-Android среде — выбор остаётся сохранённым в настройках).
+  static Future<bool> setAppIcon(AppIconVariant variant) async {
+    try {
+      return await _channel.invokeMethod<bool>('setAppIcon', {
+            'id': variant.id,
+          }) ??
+          false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
 
   /// Поток ссылок, приходящих извне: системное «Поделиться» (ACTION_SEND,
   /// текст) и открытие ссылки (ACTION_VIEW http/https).

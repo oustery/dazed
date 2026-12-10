@@ -22,6 +22,7 @@ import '../../downloads/application/downloads_controller.dart';
 import '../../library/application/library_controller.dart';
 import '../../settings/application/settings_controller.dart';
 import '../application/position_store.dart';
+import '../application/seek_bar_logic.dart';
 
 /// Скорости плеера (аудит 6.7: выбор скорости 0.5–2×).
 const List<double> playerSpeeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
@@ -71,6 +72,10 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
   Timer? _resumeTimer;
   Duration? _resumeHint;
   int _urlAttempts = 0;
+
+  /// Фидбек п.3: локальное состояние перетаскивания полосы позиции —
+  /// seek уходит в сеть один раз при отпускании (см. SeekBarDrag).
+  final SeekBarDrag _seekDrag = SeekBarDrag();
 
   @override
   void initState() {
@@ -585,7 +590,11 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                         overlayColor: scheme.primary.withValues(alpha: 0.2),
                       ),
                       child: Slider(
-                        value: value.position.inMilliseconds
+                        // Фидбек п.3: при перетаскивании показывается
+                        // локальная позиция курсора, а не позиция плеера —
+                        // seek к любой точке выполняется при отпускании.
+                        value: _seekDrag
+                            .display(value.position.inMilliseconds)
                             .clamp(0, value.duration.inMilliseconds)
                             .toDouble(),
                         max:
@@ -594,10 +603,23 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                                   double.infinity,
                                 )
                                 as double,
-                        onChanged: (ms) {
-                          controller.seekTo(Duration(milliseconds: ms.round()));
+                        onChangeStart: (ms) {
+                          _seekDrag.start(ms.round());
+                          // Таймер скрытия контролов гасится: пока тянут
+                          // полосу, панель не исчезает.
+                          _chromeTimer?.cancel();
+                          setState(() {});
                         },
-                        onChangeEnd: (_) => _armChromeTimer(),
+                        onChanged: (ms) {
+                          // Только локальный курсор: сетевой seek на каждый
+                          // тик вызывал рестарт стрима и «отскок» позиции.
+                          setState(() => _seekDrag.update(ms.round()));
+                        },
+                        onChangeEnd: (ms) {
+                          final target = _seekDrag.end() ?? ms.round();
+                          controller.seekTo(Duration(milliseconds: target));
+                          _armChromeTimer();
+                        },
                       ),
                     ),
                     const SizedBox(height: Ds.s4),
@@ -807,7 +829,11 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
               child: child,
             ),
           ),
-          child: FrostedGlass(
+          child: GlassSurface(
+            // Фидбек п.8: стекло подчиняется теме (вкл/выкл + sigma/шум).
+            enabled: ref.watch(settingsControllerProvider).glassEnabled,
+            sigma: ref.watch(settingsControllerProvider).glassSigma,
+            noise: ref.watch(settingsControllerProvider).glassNoise,
             padding: const EdgeInsets.symmetric(
               horizontal: Ds.s16,
               vertical: 10,
