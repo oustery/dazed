@@ -159,6 +159,18 @@ class FolderController extends FamilyAsyncNotifier<FolderState, String> {
   /// Пользователь нажал «Обновить» — эта сборка кеш не отдаёт.
   bool _bypassCache = false;
 
+  /// Фидбек 2026-12-10 (п.2): сервер умеет сортировать только базовые
+  /// поля; type и natural — всегда клиентские: в API передаётся null,
+  /// а FolderMerger сортирует накопленные страницы сам.
+  bool _serverSorted(CloudProvider provider, FolderSort sort) =>
+      provider.capabilities.serverSort &&
+      switch (sort.field) {
+        FolderSortField.name ||
+        FolderSortField.date ||
+        FolderSortField.size => true,
+        FolderSortField.type || FolderSortField.natural => false,
+      };
+
   @override
   Future<FolderState> build(String sourceId) async {
     _registry = ref.read(providerRegistryProvider);
@@ -251,7 +263,7 @@ class FolderController extends FamilyAsyncNotifier<FolderState, String> {
           existing: base.items,
           fresh: cached.items,
           sort: base.sort,
-          serverSorted: provider.capabilities.serverSort,
+          serverSorted: _serverSorted(provider, base.sort),
         );
         final result = base.copyWith(
           items: merged,
@@ -273,14 +285,14 @@ class FolderController extends FamilyAsyncNotifier<FolderState, String> {
         itemIdentity: identity,
         offset: offset,
         limit: 50,
-        sort: provider.capabilities.serverSort ? base.sort : null,
+        sort: _serverSorted(provider, base.sort) ? base.sort : null,
         cancelToken: cancelToken,
       );
       final merged = FolderMerger.merge(
         existing: base.items,
         fresh: page.items,
         sort: base.sort,
-        serverSorted: provider.capabilities.serverSort,
+        serverSorted: _serverSorted(provider, base.sort),
       );
       unawaited(
         cache.put(
@@ -349,7 +361,7 @@ class FolderController extends FamilyAsyncNotifier<FolderState, String> {
         itemIdentity: identity,
         offset: 0,
         limit: 50,
-        sort: provider.capabilities.serverSort ? snapshot.sort : null,
+        sort: _serverSorted(provider, snapshot.sort) ? snapshot.sort : null,
         cancelToken: _cancelToken,
       );
       await cache.put(
@@ -376,7 +388,7 @@ class FolderController extends FamilyAsyncNotifier<FolderState, String> {
             existing: const [],
             fresh: page.items,
             sort: current.sort,
-            serverSorted: provider.capabilities.serverSort,
+            serverSorted: _serverSorted(provider, current.sort),
           ),
           offset: page.nextOffset,
           hasMore: page.hasMore,

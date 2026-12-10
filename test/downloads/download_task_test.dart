@@ -91,8 +91,10 @@ void main() {
     // Компаратор приватный — проверяем поведение через интеграцию ниже
     // при появлении публичного фасада; здесь фиксируем контракт sort.
     test('FolderSort значения уникальны', () {
+      // Фидбек 2026-12-10 (п.2): полей стало пять (type, natural добавлены),
+      // контракт — уникальность значений, а не фиксированное количество.
       final sorts = FolderSortField.values.toSet();
-      expect(sorts.length, 3);
+      expect(sorts.length, FolderSortField.values.length);
       expect(FolderSortDirection.values.toSet().length, 2);
     });
   });

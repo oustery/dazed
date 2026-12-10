@@ -1,3 +1,5 @@
+import '../../core/media/media_type.dart';
+import '../../core/text/natural_compare.dart';
 import '../../core/text/search_normalizer.dart';
 import 'cloud_provider.dart';
 
@@ -73,6 +75,11 @@ class FolderMerger {
   /// Сравнение для клиентской сортировки (без изменений с v0.1.0):
   /// по имени — регистронезависимо и с папками впереди; по дате и размеру —
   /// отсутствующее значение считается минимальным.
+  ///
+  /// Фидбек 2026-12-10 (п.2): добавлены type (папки, затем видео, фото,
+  /// аудио, прочее; внутри группы по имени) и natural («Серия 2» раньше
+  /// «Серия 10»). Оба поля сервер не сортирует — контроллер передаёт их
+  /// только в клиентскую ветку FolderMerger.
   static int Function(CloudItem, CloudItem) comparator(FolderSort sort) {
     final dir = sort.direction == FolderSortDirection.ascending ? 1 : -1;
     return (a, b) {
@@ -91,8 +98,40 @@ class FolderMerger {
           r = am.compareTo(bm);
         case FolderSortField.size:
           r = (a.size ?? 0).compareTo(b.size ?? 0);
+        case FolderSortField.type:
+          // Папки всегда впереди, группы идут в фиксированном порядке:
+          // направление меняет порядок только внутри групп.
+          if (a.isFolder != b.isFolder) {
+            return a.isFolder ? -1 : 1;
+          }
+          r = _mediaRank(a).compareTo(_mediaRank(b));
+          if (r == 0) {
+            r = normalizeForSearch(
+              a.name,
+            ).compareTo(normalizeForSearch(b.name));
+          }
+        case FolderSortField.natural:
+          r = compareNaturalNames(a.name, b.name);
+          if (a.isFolder != b.isFolder) {
+            return a.isFolder ? -1 : 1;
+          }
       }
       return dir * r;
+    };
+  }
+
+  /// Ранг медиагруппы для сортировки по типу: видео, фото, аудио, прочее
+  /// (папки обрабатываются выше и всегда впереди).
+  static int _mediaRank(CloudItem item) {
+    const detector = MediaTypeDetector();
+    return switch (detector.detect(
+      mimeType: item.mimeType,
+      fileName: item.name,
+    )) {
+      MediaKind.video => 1,
+      MediaKind.image => 2,
+      MediaKind.audio => 3,
+      MediaKind.other => 4,
     };
   }
 }

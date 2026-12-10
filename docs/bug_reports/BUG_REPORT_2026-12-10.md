@@ -45,6 +45,12 @@ TARGET: эмулятор API 34 / debug — **недоступен** (в окр�
 4. BUG-004: плавность слайдера/таймкода (setState на тик позиции ~500 мс).
 5. BUG-001: реальные API-ответы с кириллицей — имена файлов/папок, notes в диалоге обновления.
 
+### Публикация (2026-12-10)
+- PR [#4](https://github.com/oustery/dazed/pull/4) `fix/qa-2026-12-10` → squash-merge в main `7855760` (2 коммита: фикс-пакет + синхронизация UA-константы с версией pubspec — тест-страж поймал пропущенный bump).
+- CI на PR: Analyze & test ✓, Debug APK ✓; эмуляторная матрица API 24/28/31/34 — информационная (`continue-on-error: true`, нет /dev/kvm на раннерах, документировано в ci.yml), упала на boot-таймауте без старта тестов; перезапуск — тот же инфраструктурный сценарий.
+- Тег `v0.1.24` → Release workflow: все шаги success, релиз опубликован: https://github.com/oustery/dazed/releases/tag/v0.1.24 (notes из CHANGELOG).
+- Артефакты: Dazed-0.1.24-arm64-v8a.apk (versionCode 3024 > 3023), Dazed-0.1.24-armeabi-v7a.apk (2024 > 2023), SHA256SUMS, update.json + Ed25519-подпись. Обновление по update.json будет предложено установленным 0.1.23.
+
 ---
 
 ## Сводный отчёт сессии

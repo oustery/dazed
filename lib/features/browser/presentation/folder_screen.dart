@@ -455,6 +455,8 @@ String sortLabel(FolderSortField field, Strings s) => switch (field) {
   FolderSortField.name => s.sortName,
   FolderSortField.date => s.sortDate,
   FolderSortField.size => s.sortSize,
+  FolderSortField.type => s.sortType,
+  FolderSortField.natural => s.sortNatural,
 };
 
 class _ErrorView extends ConsumerWidget {

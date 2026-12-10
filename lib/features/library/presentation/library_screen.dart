@@ -572,7 +572,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     if (sourceId != null) {
       // Открытая ссылкой папка отмечается «недавно открытой».
       ref.read(libraryControllerProvider.notifier).markOpened(sourceId);
-      context.go('/folder/$sourceId');
+      // Фидбек 2026-12-10 (п.1): push вместо go — библиотека остаётся
+      // под папкой, «Назад» работает (go() делал папку корнем стека).
+      context.push('/folder/$sourceId');
       return;
     }
     // Форма добавления покажет конкретную ошибку валидации.

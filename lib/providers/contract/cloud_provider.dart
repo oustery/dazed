@@ -41,7 +41,12 @@ class ProviderCapabilities {
 }
 
 /// Порядок сортировки папки.
-enum FolderSortField { name, date, size }
+///
+/// name/date/size провайдеры умеют сортировать на сервере (Яндекс);
+/// type и natural — только клиентски: контроллер не передаёт их в API
+/// и пересортировывает накопленные страницы в FolderMerger (см.
+/// FolderController._serverSorted).
+enum FolderSortField { name, date, size, type, natural }
 
 enum FolderSortDirection { ascending, descending }
 
