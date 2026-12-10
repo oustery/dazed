@@ -498,6 +498,7 @@ class _ProviderStatus extends StatelessWidget {
     final label = switch (target!.provider) {
       ProviderId.yandexDisk => s.providerYandex,
       ProviderId.mailCloud => s.providerMail,
+      ProviderId.mega => s.providerMega,
     };
     final kindLabel = target!.kind == LinkKind.file ? s.fileKind : s.folderName;
     return Row(

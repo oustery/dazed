@@ -33,6 +33,7 @@ mixin StringsKeysMixin {
   String get openProviderPage => get('openProviderPage');
   String get providerYandex => get('providerYandex');
   String get providerMail => get('providerMail');
+  String get providerMega => get('providerMega');
   String get tagExperimental => get('tagExperimental');
   String get addTitle => get('addTitle');
   String get addUrlHint => get('addUrlHint');

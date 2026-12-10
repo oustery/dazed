@@ -7,7 +7,7 @@ import '../errors/app_error.dart';
 /// нестандартные порты, IP-литералы, loopback, сегменты '..' и прочие
 /// неоднозначные пути. Query сохраняется в нормализованном URL, но не входит
 /// в идентификатор ресурса.
-enum ProviderId { yandexDisk, mailCloud }
+enum ProviderId { yandexDisk, mailCloud, mega }
 
 enum LinkKind { file, folder, unknown }
 
@@ -45,6 +45,10 @@ class UrlGuard {
 
   static const Set<String> _mailHosts = {'cloud.mail.ru'};
 
+  /// Фидбек 2026-12-10 (п.6): Mega.nz — публичные ФАЙЛОВЫЕ ссылки
+  /// (/file/{handle}#{key}); папки — v2 (нужны ключи шаринга дерева узлов).
+  static const Set<String> _megaHosts = {'mega.nz'};
+
   /// Хосты, на которые разрешено уходить за данными (API и download/CDN).
   static const List<String> _allowedDataHostSuffixes = [
     '.yandex.ru',
@@ -53,6 +57,15 @@ class UrlGuard {
     '.cloud.mail.ru',
     '.datacloudmail.ru',
     'cloud.mail.ru',
+    // Mega: API (g.api.mega.co.nz / g.api.mega.nz) и storage-узлы
+    // (gfs*.storage.mega.nz); megad.nz — новый CDN-домен выдачи. Новые
+    // домены требуют расширения allow-list (v0.1.28, фидбек п.6).
+    '.mega.nz',
+    'mega.nz',
+    '.mega.co.nz',
+    'mega.co.nz',
+    '.megad.nz',
+    'megad.nz',
   ];
 
   static bool _isIpLiteral(String host) {
@@ -88,13 +101,17 @@ class UrlGuard {
     if (host.isEmpty || _isIpLiteral(host) || _isPrivateHost(host)) return null;
     if (uri.userInfo.isNotEmpty) return null;
     if (uri.hasPort && uri.port != 443) return null;
-    if (uri.fragment.isNotEmpty) return null;
+    // Фрагмент — часть ключа расшифровки у Mega (п.6): для остальных
+    // провайдеров фрагменты запрещены.
+    final isMega = _megaHosts.contains(host);
+    if (uri.fragment.isNotEmpty && !isMega) return null;
 
     final path = uri.path;
     if (path.isEmpty || path.length > 1024) return null;
 
     if (_yandexHosts.contains(host)) return _detectYandex(host, path, uri);
     if (_mailHosts.contains(host)) return _detectMail(host, path, uri);
+    if (isMega) return _detectMega(host, path, uri);
     return null;
   }
 
@@ -154,6 +171,30 @@ class UrlGuard {
       publicId: weblink,
       normalizedUrl: normalized,
       kind: LinkKind.unknown,
+    );
+  }
+
+  /// Фидбек п.6 (v0.1.28): Mega.nz — только файловые ссылки
+  /// /file/{handle}#{key}. Папки (/folder/...) требуют общих ключей
+  /// шаринга для каждого узла дерева — v2, в v1 сознательно не
+  /// распознаются (пользователю честная ошибка «не распознано»).
+  LinkTarget? _detectMega(String host, String path, Uri uri) {
+    final segments = path
+        .split('/')
+        .where((s) => s.isNotEmpty)
+        .toList(growable: false);
+    if (segments.length != 2 || segments.first != 'file') return null;
+    final handle = segments[1];
+    if (!RegExp(r'^[A-Za-z0-9_-]{8}$').hasMatch(handle)) return null;
+    final key = uri.fragment;
+    // Ключ — 22 символа base64url = 16 байт (AES-128); IV — сам ключ.
+    if (!RegExp(r'^[A-Za-z0-9_-]{22}$').hasMatch(key)) return null;
+    final normalized = 'https://mega.nz/file/$handle#$key';
+    return LinkTarget(
+      provider: ProviderId.mega,
+      publicId: '$handle#$key',
+      normalizedUrl: normalized,
+      kind: LinkKind.file,
     );
   }
 

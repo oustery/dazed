@@ -2,12 +2,15 @@ import '../core/errors/app_error.dart';
 import '../core/security/url_guard.dart';
 import 'contract/cloud_provider.dart';
 import 'mail_cloud/mail_cloud_provider.dart';
+import 'mega/mega_provider.dart';
 import 'yandex_disk/yandex_disk_provider.dart';
 
 /// Реестр провайдеров: распознавание ссылки и выбор источника.
 class ProviderRegistry {
   ProviderRegistry({List<CloudProvider>? providers})
-    : providers = providers ?? [YandexDiskProvider(), MailCloudProvider()];
+    : providers =
+          providers ??
+          [YandexDiskProvider(), MailCloudProvider(), MegaProvider()];
 
   final List<CloudProvider> providers;
   final UrlGuard guard = const UrlGuard();

@@ -125,7 +125,7 @@ class AppHttpClient {
     UrlGuard? guard,
     // v0.1.9: версия в UA — литерал, но тест test/core/app_http_test.dart
     // сверяет её с pubspec (упреждение дрейфа версий между релизами).
-    this.userAgent = 'Dazed/0.1.27 (public cloud links library)',
+    this.userAgent = 'Dazed/0.1.28 (public cloud links library)',
     this.maxRedirects = 5,
     bool Function(Uri uri)? hostValidator,
     int? maxConcurrentGets,
@@ -254,6 +254,44 @@ class AppHttpClient {
       headers: _baseHeaders(headers),
       timeout: timeout,
     );
+  }
+
+  /// POST с JSON-телом (v0.1.28, фидбек п.6: команды Mega API).
+  /// Лимитер общий с GET: команды Mega редки (одна на resolve/download).
+  Future<GuardedResponse> postJson(
+    Uri uri,
+    Object body, {
+    Map<String, String>? headers,
+    Duration timeout = const Duration(seconds: 30),
+  }) {
+    Future<GuardedResponse> doRequest() async {
+      final request = http.Request('POST', uri)
+        ..followRedirects = false
+        ..body = jsonEncode(body);
+      final response = await _sendGuarded(
+        request,
+        headers: _baseHeaders({
+          ...?headers,
+          'content-type': 'application/json',
+        }),
+        timeout: timeout,
+      );
+      final bodyBytes = await response.stream.toBytes().timeout(timeout);
+      LogService.I.info(
+        LogCategory.http,
+        'POST ${uri.host}${uri.path} → ${response.statusCode} '
+        '(${bodyBytes.length} B)',
+      );
+      return GuardedResponse(
+        status: response.statusCode,
+        headers: response.headers,
+        bodyBytes: bodyBytes,
+      );
+    }
+
+    final semaphore = _getSemaphore;
+    if (semaphore == null) return doRequest();
+    return semaphore.run(doRequest);
   }
 
   Future<http.StreamedResponse> _sendGuarded(
