@@ -4,9 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Регресс-тест v0.1.23: build number в pubspec обязан расти по схеме
 /// major*100000+minor*1000+patch. Прежде во всех релизах стояло «+1»:
-/// Flutter split-per-abi добавляет только ABI-смещение (v7a +1, arm64 +2),
-/// versionCode APK = build*1000 + abiIndex был одинаковым у v0.1.20 /
-/// 0.1.21 / 0.1.22 (1001/2001) — UpdateService._fetchLatest сравнивал
+/// Flutter split-per-abi считает versionCode APK как abiIndex*1000 +
+/// build (v7a abi=1, arm64 abi=2), поэтому у v0.1.20 / 0.1.21 / 0.1.22
+/// он был одинаковым (1001/2001) — UpdateService._fetchLatest сравнивал
 /// apk.versionCode (2001) <= installed (2001) и возвращал «версия
 /// актуальна»: обновление не находилось и не скачивалось.
 void main() {
@@ -34,11 +34,13 @@ void main() {
     final match = parseVersion();
     expect(match, isNotNull, reason: 'pubspec.yaml должен содержать version');
     final build = int.parse(match!.group(4)!);
-    // ABI-смещение arm64 = +2 (наблюдается в update.json релизов).
-    final arm64Code = build * 1000 + 2;
+    // Фактическая схема Flutter split-per-abi: versionCode =
+    // abiIndex*1000 + build (v7a abi=1, arm64 abi=2) — подтверждено по
+    // update.json релизов: base 1 -> 1001/2001, base 1023 -> 2023/3023.
+    final arm64Code = 2 * 1000 + build;
+    final armv7Code = 1 * 1000 + build;
     expect(arm64Code, greaterThan(lastBrokenArm64Code));
-    // И armv7 (+1) выше arm64 предыдущей схемы — установка из APK тоже
-    // требует роста versionCode на стороне Android.
-    expect(build * 1000 + 1, greaterThan(lastBrokenArm64Code));
+    // Установка из APK тоже требует роста versionCode на стороне Android.
+    expect(armv7Code, greaterThan(lastBrokenArm64Code));
   });
 }

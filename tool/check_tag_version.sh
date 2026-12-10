@@ -20,8 +20,9 @@ if [ "$TAG_VERSION" != "$PUBSPEC_VERSION" ]; then
   exit 1
 fi
 # Схема build number: major*100000+minor*1000+patch (0.1.23 -> 1023).
-# Гарантирует рост versionCode APK (build*1000 + ABI-смещение) между
-# релизами и не переполняет 2 100 000 000 до мажора 2.0.
+# Flutter считает versionCode APK как abiIndex*1000 + build — рост build
+# между релизами гарантирует рост versionCode и не переполняет
+# 2 100 000 000 до мажора 2.0.
 MAJOR="${TAG_VERSION%%.*}"
 MINOR_PATCH="${TAG_VERSION#*.}"
 MINOR="${MINOR_PATCH%%.*}"
