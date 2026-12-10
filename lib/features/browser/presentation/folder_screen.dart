@@ -80,7 +80,7 @@ Future<void> showSortSheet(
   );
 }
 
-class _SortSheet extends StatefulWidget {
+class _SortSheet extends ConsumerStatefulWidget {
   const _SortSheet({
     required this.current,
     required this.notifier,
@@ -92,10 +92,10 @@ class _SortSheet extends StatefulWidget {
   final Strings s;
 
   @override
-  State<_SortSheet> createState() => _SortSheetState();
+  ConsumerState<_SortSheet> createState() => _SortSheetState();
 }
 
-class _SortSheetState extends State<_SortSheet>
+class _SortSheetState extends ConsumerState<_SortSheet>
     with SingleTickerProviderStateMixin {
   late FolderSort _sort = widget.current;
 
@@ -152,7 +152,11 @@ class _SortSheetState extends State<_SortSheet>
                 ),
               );
             },
-            child: FrostedGlass(
+            child: GlassSurface(
+              // Фидбек п.8: стекло подчиняется теме (вкл/выкл + sigma/шум).
+              enabled: ref.watch(settingsControllerProvider).glassEnabled,
+              sigma: ref.watch(settingsControllerProvider).glassSigma,
+              noise: ref.watch(settingsControllerProvider).glassNoise,
               tintOpacity: 0.90,
               padding: const EdgeInsets.fromLTRB(0, 8, 0, 24),
               child: SingleChildScrollView(

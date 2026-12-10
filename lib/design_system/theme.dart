@@ -7,6 +7,7 @@ import 'package:flutter/cupertino.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'customization.dart';
 import 'dazed_tokens.dart';
 import 'tokens.dart';
 
@@ -101,99 +102,107 @@ ColorScheme _lightScheme() => const ColorScheme(
   shadow: Color(0xFF000000),
 );
 
-TextTheme _textTheme() => TextTheme(
-  // Заголовки — Red Hat Display; кириллица (у RHD её нет) уходит
-  // в fallback Commissioner — тот же геометричный стиль.
-  headlineLarge: const TextStyle(
-    fontFamily: Ds.fontHeadline,
-    fontFamilyFallback: [Ds.fontBody],
-    fontSize: 28,
-    height: 36 / 28,
-    fontWeight: FontWeight.w700,
-    letterSpacing: -0.25,
-  ),
-  headlineMedium: const TextStyle(
-    fontFamily: Ds.fontHeadline,
-    fontFamilyFallback: [Ds.fontBody],
-    fontSize: 22,
-    height: 28 / 22,
-    fontWeight: FontWeight.w600,
-  ),
-  headlineSmall: const TextStyle(
-    fontFamily: Ds.fontHeadline,
-    fontFamilyFallback: [Ds.fontBody],
-    fontSize: 20,
-    height: 26 / 20,
-    fontWeight: FontWeight.w600,
-  ),
-  titleLarge: const TextStyle(
-    fontFamily: Ds.fontHeadline,
-    fontFamilyFallback: [Ds.fontBody],
-    fontSize: 20,
-    height: 26 / 20,
-    fontWeight: FontWeight.w600,
-  ),
-  titleMedium: const TextStyle(
-    fontSize: 16,
-    height: 24 / 16,
-    fontWeight: FontWeight.w600,
-    letterSpacing: 0.1,
-  ),
-  titleSmall: const TextStyle(
-    fontSize: 14,
-    height: 20 / 14,
-    fontWeight: FontWeight.w600,
-    letterSpacing: 0.1,
-  ),
-  bodyLarge: const TextStyle(
-    fontSize: 16,
-    height: 24 / 16,
-    fontWeight: FontWeight.w400,
-    letterSpacing: 0.15,
-  ),
-  bodyMedium: const TextStyle(
-    fontSize: 14,
-    height: 20 / 14,
-    fontWeight: FontWeight.w400,
-    letterSpacing: 0.15,
-  ),
-  bodySmall: const TextStyle(
-    fontSize: 12,
-    height: 16 / 12,
-    fontWeight: FontWeight.w400,
-    letterSpacing: 0.2,
-  ),
-  labelLarge: const TextStyle(
-    fontSize: 14,
-    height: 20 / 14,
-    fontWeight: FontWeight.w600,
-    letterSpacing: 0.1,
-  ),
-  labelMedium: const TextStyle(
-    fontSize: 12,
-    height: 16 / 12,
-    fontWeight: FontWeight.w500,
-    letterSpacing: 0.3,
-  ),
-  labelSmall: const TextStyle(
-    fontSize: 12,
-    height: 16 / 12,
-    fontWeight: FontWeight.w500,
-    letterSpacing: 0.3,
-  ),
-);
+// Фидбек 2026-12-10 (п.7): выбор шрифта интерфейса. headline — семейство
+// заголовков, body — семейство текста; при пользовательском шрифте оба
+// получают выбранное семейство (fallback — Commissioner).
+TextTheme _textTheme({required String headline, required String body}) =>
+    TextTheme(
+      // Заголовки — Red Hat Display; кириллица (у RHD её нет) уходит
+      // в fallback Commissioner — тот же геометричный стиль.
+      headlineLarge: TextStyle(
+        fontFamily: headline,
+        fontFamilyFallback: [body],
+        fontSize: 28,
+        height: 36 / 28,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.25,
+      ),
+      headlineMedium: TextStyle(
+        fontFamily: headline,
+        fontFamilyFallback: [body],
+        fontSize: 22,
+        height: 28 / 22,
+        fontWeight: FontWeight.w600,
+      ),
+      headlineSmall: TextStyle(
+        fontFamily: headline,
+        fontFamilyFallback: [body],
+        fontSize: 20,
+        height: 26 / 20,
+        fontWeight: FontWeight.w600,
+      ),
+      titleLarge: TextStyle(
+        fontFamily: headline,
+        fontFamilyFallback: [body],
+        fontSize: 20,
+        height: 26 / 20,
+        fontWeight: FontWeight.w600,
+      ),
+      titleMedium: const TextStyle(
+        fontSize: 16,
+        height: 24 / 16,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0.1,
+      ),
+      titleSmall: const TextStyle(
+        fontSize: 14,
+        height: 20 / 14,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0.1,
+      ),
+      bodyLarge: const TextStyle(
+        fontSize: 16,
+        height: 24 / 16,
+        fontWeight: FontWeight.w400,
+        letterSpacing: 0.15,
+      ),
+      bodyMedium: const TextStyle(
+        fontSize: 14,
+        height: 20 / 14,
+        fontWeight: FontWeight.w400,
+        letterSpacing: 0.15,
+      ),
+      bodySmall: const TextStyle(
+        fontSize: 12,
+        height: 16 / 12,
+        fontWeight: FontWeight.w400,
+        letterSpacing: 0.2,
+      ),
+      labelLarge: const TextStyle(
+        fontSize: 14,
+        height: 20 / 14,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0.1,
+      ),
+      labelMedium: const TextStyle(
+        fontSize: 12,
+        height: 16 / 12,
+        fontWeight: FontWeight.w500,
+        letterSpacing: 0.3,
+      ),
+      labelSmall: const TextStyle(
+        fontSize: 12,
+        height: 16 / 12,
+        fontWeight: FontWeight.w500,
+        letterSpacing: 0.3,
+      ),
+    );
 
-ThemeData buildLightTheme() => _base(_lightScheme());
+ThemeData buildLightTheme({UiFont font = UiFont.system}) =>
+    _base(_lightScheme(), font);
 
-ThemeData buildDarkTheme() => _base(_darkScheme());
+ThemeData buildDarkTheme({UiFont font = UiFont.system}) =>
+    _base(_darkScheme(), font);
 
-ThemeData _base(ColorScheme scheme) {
+ThemeData _base(ColorScheme scheme, UiFont font) {
+  final headline = font.fontFamily ?? Ds.fontHeadline;
+  final body = font.fontFamily ?? Ds.fontBody;
   return ThemeData(
     useMaterial3: true,
-    fontFamily: Ds.fontBody,
+    fontFamily: body,
     colorScheme: scheme,
     scaffoldBackgroundColor: scheme.surface,
-    textTheme: _textTheme(),
+    textTheme: _textTheme(headline: headline, body: body),
     appBarTheme: AppBarTheme(
       backgroundColor: scheme.surface,
       surfaceTintColor: Colors.transparent,
@@ -201,8 +210,8 @@ ThemeData _base(ColorScheme scheme) {
       scrolledUnderElevation: 0,
       centerTitle: false,
       titleTextStyle: TextStyle(
-        fontFamily: Ds.fontHeadline,
-        fontFamilyFallback: [Ds.fontBody],
+        fontFamily: headline,
+        fontFamilyFallback: [body],
         color: scheme.onSurface,
         fontSize: 22,
         height: 28 / 22,
@@ -280,7 +289,7 @@ ThemeData _base(ColorScheme scheme) {
       backgroundColor: scheme.primaryContainer,
       foregroundColor: scheme.onPrimaryContainer,
       extendedTextStyle: TextStyle(
-        fontFamily: Ds.fontBody,
+        fontFamily: body,
         fontSize: 14,
         fontWeight: FontWeight.w600,
         letterSpacing: 0.1,
@@ -298,7 +307,7 @@ ThemeData _base(ColorScheme scheme) {
         color: scheme.onInverseSurface,
         fontSize: 12,
         height: 1.2,
-        fontFamily: Ds.fontBody,
+        fontFamily: body,
       ),
       waitDuration: const Duration(milliseconds: 450),
     ),

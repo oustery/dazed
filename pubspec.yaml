@@ -13,7 +13,9 @@ publish_to: "none"
 # 11 исправлений аудита 2026-12-10.
 # v0.1.25+1025 → arm64 versionCode 3025 > 3024 (0.1.24): фидбек —
 # кнопка «Назад» после добавления ссылки, сортировка type/natural.
-version: 0.1.25+1025
+# v0.1.26+1026 → arm64 versionCode 3026 > 3025 (0.1.25): фидбек —
+# кодировка примечаний релиза, перемотка плеера, шрифты/иконки, стекло.
+version: 0.1.26+1026
 
 environment:
   sdk: ">=3.8.0 <4.0.0"
@@ -78,3 +80,15 @@ flutter:
           weight: 400
         - asset: assets/fonts/SplineSansMono-Medium.ttf
           weight: 500
+    # Фидбек 2026-12-10 (п.7): выбираемые шрифты интерфейса — variable
+    # TTF (ось wght), Flutter сопоставляет fontWeight named-instance.
+    # Кириллица проверена (64/64 глифа), лицензии OFL.
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope.ttf
+    - family: JetBrains Mono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono.ttf

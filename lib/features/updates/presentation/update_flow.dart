@@ -9,6 +9,7 @@ import '../../../design_system/tokens.dart';
 import '../../../app/platform_channel.dart';
 import '../../settings/application/settings_controller.dart';
 import '../data/update_service.dart';
+import 'release_notes_view.dart';
 
 /// Полный поток обновления (раздел 9 плана): проверка → диалог с примечаниями
 /// → загрузка APK → проверка подписи/размера/hash → разрешение на установку
@@ -88,19 +89,29 @@ Future<void> _offerUpdate(
     builder: (context) => AlertDialog(
       icon: const Icon(Icons.system_update_outlined),
       title: Text(s.updateAvailableTitle),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('${s.versionLabel}: ${available.versionName}'),
-          Text('${s.updateSize}: ${formatUpdateSize(available.apk.sizeBytes)}'),
-          if (available.manifest.notes.isNotEmpty) ...[
-            const SizedBox(height: Ds.s12),
-            Text(s.updateNotes, style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: Ds.s4),
-            Text(available.manifest.notes),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${s.versionLabel}: ${available.versionName}'),
+            Text(
+              '${s.updateSize}: ${formatUpdateSize(available.apk.sizeBytes)}',
+            ),
+            if (available.manifest.notes.isNotEmpty) ...[
+              const SizedBox(height: Ds.s12),
+              Text(
+                s.updateNotes,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: Ds.s4),
+              // Фидбек 2026-12-10: примечания рендерятся стилями
+              // (заголовки/буллеты/жирные фрагменты) вместо сырого
+              // markdown в plain Text — источник жалобы на «кодировку».
+              ReleaseNotesView(notes: available.manifest.notes),
+            ],
           ],
-        ],
+        ),
       ),
       actions: [
         TextButton(

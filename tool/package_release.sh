@@ -37,7 +37,7 @@ pathlib.Path('dist/release_notes.md').write_text(
 PY
 
 # update manifest (вбирает release notes) — по фактическим versionCode APK
-python3 tool/build_update_manifest.py "$TAG" > dist/update.json
+python3 tool/build_update_manifest.py "$TAG" --out dist/update.json
 
 # подпись манифеста: openssl Ed25519 (raw), проверка — Dart Ed25519 в приложении
 openssl pkeyutl -sign -inkey tool/.signing/ed25519_key.pem -rawin \

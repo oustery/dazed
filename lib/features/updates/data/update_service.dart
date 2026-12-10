@@ -146,7 +146,13 @@ class UpdateService {
       }
 
       // 2. Разбор и проверки манифеста.
-      final manifest = UpdateManifest.parse(manifestResp.bodyText);
+      // Кодировка (фидбек 2026-12-10): release-asset отдаётся как
+      // application/octet-stream без charset — текст манифеста
+      // (единственный источник кириллицы) декодируется явно из bytes,
+      // подпись которых уже проверена.
+      final manifest = UpdateManifest.parse(
+        utf8.decode(manifestResp.bodyBytes, allowMalformed: true),
+      );
       final installed = await DazedPlatform.installedVersionCode();
       final abi = await DazedPlatform.deviceAbi();
       final apk = manifest.selectApk(

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 // R-12: material.dart де-факто заменяется material_ui —
@@ -9,7 +10,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../app/app.dart';
+import '../../../app/platform_channel.dart';
 import '../../../core/network/doh_resolver.dart';
+import '../../../design_system/customization.dart';
 import '../../../l10n/strings.dart';
 
 /// Состояние настроек. Хранится в SharedPreferences (локально, без облака).
@@ -21,6 +24,11 @@ class SettingsState {
     required this.cacheLimitMb,
     required this.autoUpdateCheck,
     required this.dohPreset,
+    required this.uiFont,
+    required this.appIcon,
+    required this.glassEnabled,
+    required this.glassSigma,
+    required this.glassNoise,
     this.dohCustomUrl = '',
     this.downloadTreeUri,
   });
@@ -46,6 +54,23 @@ class SettingsState {
   /// R-17: собственный DoH-эндпоинт (только https).
   final String dohCustomUrl;
 
+  /// Фидбек п.7: шрифт интерфейса (system — стандартная пара темы).
+  final UiFont uiFont;
+
+  /// Фидбек п.7: вариант иконки приложения (activity-alias).
+  final AppIconVariant appIcon;
+
+  /// Фидбек п.8: тема «матовое шумовое стекло». По умолчанию включена —
+  /// так приложение выглядело с волны 3 аудита; выключение заменяет стекло
+  /// сплошными поверхностями (нулевая цена GPU).
+  final bool glassEnabled;
+
+  /// Фидбек п.8: сила размытия (sigma 0..30).
+  final double glassSigma;
+
+  /// Фидбек п.8: плотность шума «иней» (0..0.6).
+  final double glassNoise;
+
   SettingsState copyWith({
     ThemeMode? themeMode,
     AppLanguage? language,
@@ -53,6 +78,11 @@ class SettingsState {
     int? cacheLimitMb,
     bool? autoUpdateCheck,
     DohPreset? dohPreset,
+    UiFont? uiFont,
+    AppIconVariant? appIcon,
+    bool? glassEnabled,
+    double? glassSigma,
+    double? glassNoise,
     String? dohCustomUrl,
     String? downloadTreeUri,
     bool clearDownloadTreeUri = false,
@@ -63,6 +93,11 @@ class SettingsState {
     cacheLimitMb: cacheLimitMb ?? this.cacheLimitMb,
     autoUpdateCheck: autoUpdateCheck ?? this.autoUpdateCheck,
     dohPreset: dohPreset ?? this.dohPreset,
+    uiFont: uiFont ?? this.uiFont,
+    appIcon: appIcon ?? this.appIcon,
+    glassEnabled: glassEnabled ?? this.glassEnabled,
+    glassSigma: glassSigma ?? this.glassSigma,
+    glassNoise: glassNoise ?? this.glassNoise,
     dohCustomUrl: dohCustomUrl ?? this.dohCustomUrl,
     downloadTreeUri: clearDownloadTreeUri
         ? null
@@ -76,6 +111,11 @@ class SettingsState {
     cacheLimitMb: 512,
     autoUpdateCheck: true,
     dohPreset: DohPreset.off,
+    uiFont: UiFont.system,
+    appIcon: AppIconVariant.dazed,
+    glassEnabled: true,
+    glassSigma: 20,
+    glassNoise: 0,
   );
 }
 
@@ -98,6 +138,14 @@ class SettingsController extends Notifier<SettingsState> {
       dohPreset: _decodeDoh(p.getString('network.doh')),
       dohCustomUrl: p.getString('network.dohCustom') ?? '',
       downloadTreeUri: p.getString('downloads.treeUri'),
+      uiFont: UiFontX.decode(p.getString('ui.font')),
+      appIcon: AppIconVariantX.decode(p.getString('ui.appIcon')),
+      glassEnabled:
+          p.getBool('ui.glass.enabled') ?? SettingsState.defaults.glassEnabled,
+      glassSigma:
+          p.getDouble('ui.glass.sigma') ?? SettingsState.defaults.glassSigma,
+      glassNoise:
+          p.getDouble('ui.glass.noise') ?? SettingsState.defaults.glassNoise,
     );
     // R-17: включённый DoH применяется к сети приложения сразу при старте
     // (и после восстановления настроек в тестах) — подключениям не нужно
@@ -171,6 +219,42 @@ class SettingsController extends Notifier<SettingsState> {
     }
     state = state.copyWith(dohPreset: preset, dohCustomUrl: customUrl?.trim());
     DohGate.apply(state.dohPreset, customUrl: state.dohCustomUrl);
+  }
+
+  /// Фидбек п.7: шрифт интерфейса. Применяется пересборкой MaterialApp
+  /// (app.dart передаёт шрифт в buildLightTheme/buildDarkTheme).
+  void setUiFont(UiFont font) {
+    _prefs.setString('ui.font', font.name);
+    state = state.copyWith(uiFont: font);
+  }
+
+  /// Фидбек п.7: вариант иконки приложения. Выбор сохраняется локально,
+  /// переключение activity-alias выполняет платформенный канал; после
+  /// обновления приложения выбор применяется заново при старте (app.dart),
+  /// потому что манифест сбрасывает enabled-состояние алиасов.
+  void setAppIcon(AppIconVariant variant) {
+    _prefs.setString('ui.appIcon', variant.name);
+    state = state.copyWith(appIcon: variant);
+    unawaited(DazedPlatform.setAppIcon(variant));
+  }
+
+  /// Фидбек п.8: переключатель и параметры стекла. Диапазоны совпадают
+  /// со слайдерами настроек (sigma 0..30, шум 0..0.6).
+  void setGlassEnabled(bool value) {
+    _prefs.setBool('ui.glass.enabled', value);
+    state = state.copyWith(glassEnabled: value);
+  }
+
+  void setGlassSigma(double sigma) {
+    final clamped = sigma.clamp(0.0, 30.0);
+    _prefs.setDouble('ui.glass.sigma', clamped);
+    state = state.copyWith(glassSigma: clamped);
+  }
+
+  void setGlassNoise(double noise) {
+    final clamped = noise.clamp(0.0, 0.6);
+    _prefs.setDouble('ui.glass.noise', clamped);
+    state = state.copyWith(glassNoise: clamped);
   }
 }
 

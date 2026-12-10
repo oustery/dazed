@@ -26,6 +26,12 @@ def sha256_of(path: Path) -> str:
 
 def main() -> int:
     tag = sys.argv[1]
+    # --out: запись напрямую в файл с encoding="utf-8". Раньше JSON писался
+    # в stdout под редиректом — кодировка зависела от локали CI
+    # (фидбек 2026-12-10: некорректное отображение примечаний к релизу).
+    out_path = None
+    if len(sys.argv) >= 4 and sys.argv[2] == "--out":
+        out_path = Path(sys.argv[3])
     version = tag[1:]
     # Базовый versionCode — build number из pubspec.yaml
     pubspec = Path("pubspec.yaml").read_text(encoding="utf-8")
@@ -76,8 +82,11 @@ def main() -> int:
             },
         },
     }
-    json.dump(manifest, sys.stdout, ensure_ascii=False, indent=2)
-    sys.stdout.write("\n")
+    payload = json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
+    if out_path is not None:
+        out_path.write_text(payload, encoding="utf-8")
+    else:
+        sys.stdout.write(payload)
     return 0
 
 

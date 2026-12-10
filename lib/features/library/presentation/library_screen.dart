@@ -157,7 +157,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       flexibleSpace: GlassReveal(
         visible: _scrolled,
         alignment: Alignment.topCenter,
-        child: const FrostedGlass(radius: 0, child: SizedBox.expand()),
+        // Фидбек п.8: стекло подчиняется теме (вкл/выкл + sigma/шум).
+        child: GlassSurface(
+          enabled: ref.watch(settingsControllerProvider).glassEnabled,
+          sigma: ref.watch(settingsControllerProvider).glassSigma,
+          noise: ref.watch(settingsControllerProvider).glassNoise,
+          radius: 0,
+          child: const SizedBox.expand(),
+        ),
       ),
       actions: [
         IconButton(

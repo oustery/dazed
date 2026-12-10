@@ -1,11 +1,13 @@
 // R-12: material.dart де-факто заменяется material_ui —
 // отдельная задача миграции (см. README); подавление точечное.
+import 'dart:ui' as ui show Image;
 import 'dart:ui' show ImageFilter;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'dazed_tokens.dart';
+import 'noise_texture.dart';
 
 /// Frosted Glass (раздел 5.10 аудита, волна 3): blur 20 dp + tint surface
 /// + контур 1 dp onSurface 10%. Токены — из [DazedTokens], хардкод
@@ -21,6 +23,7 @@ class FrostedGlass extends StatelessWidget {
     this.radius,
     this.tintOpacity,
     this.blurSigma,
+    this.noise = 0,
     this.padding,
     this.border = true,
   });
@@ -35,6 +38,10 @@ class FrostedGlass extends StatelessWidget {
 
   /// Sigma blur; по умолчанию [DazedTokens.glassBlur] (20).
   final double? blurSigma;
+
+  /// Фидбек п.8: плотность шумовой текстуры «иней» (0..0.6). 0 — шум
+  /// не рисуется (стандартное стекло волны 3).
+  final double noise;
 
   final EdgeInsetsGeometry? padding;
 
@@ -52,9 +59,10 @@ class FrostedGlass extends StatelessWidget {
       alpha: tintOpacity ?? tokens.glassTintOpacity,
     );
     final content = Padding(padding: padding ?? EdgeInsets.zero, child: child);
+    final clampedNoise = noise.clamp(0.0, 0.6);
 
     // Доступность (раздел 5.10): high-contrast — сплошная поверхность,
-    // blur отключается полностью. Контур усиливается outline-цветом,
+    // blur и шум отключаются полностью. Контур усиливается outline-цветом,
     // чтобы граница панели читалась без стекла.
     if (MediaQuery.highContrastOf(context)) {
       return Material(
@@ -72,7 +80,8 @@ class FrostedGlass extends StatelessWidget {
       borderRadius: glassRadius,
       child: RepaintBoundary(
         // Стоимость blur ограничена одним слоем (раздел 5.10: blur дорог
-        // на слабых устройствах — применяется только здесь).
+        // на слабых устройствах — применяется только здесь). Шум (п.8)
+        // — статичная тайловая текстура поверх tint: без генерации на кадр.
         child: BackdropFilter(
           filter: ImageFilter.blur(
             sigmaX: blurSigma ?? tokens.glassBlur,
@@ -84,10 +93,91 @@ class FrostedGlass extends StatelessWidget {
               borderRadius: glassRadius,
               border: border ? Border.all(color: tokens.glassBorder) : null,
             ),
-            child: content,
+            // Шум (п.8) — под контентом, поверх tint: статичный тайл,
+            // FutureBuilder ждёт однократное декодирование текстуры.
+            child: Stack(
+              children: [
+                if (clampedNoise > 0)
+                  Positioned.fill(
+                    child: FutureBuilder<ui.Image>(
+                      future: NoiseTexture.instance.load(),
+                      builder: (context, snapshot) {
+                        final image = snapshot.data;
+                        if (image == null) return const SizedBox.shrink();
+                        return CustomPaint(
+                          painter: NoisePainter(
+                            image: image,
+                            opacity: clampedNoise,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                content,
+              ],
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Точка применения темы «стекло» (фидбек п.8): включено — FrostedGlass
+/// с параметрами пользователя, выключено — сплошная поверхность той же
+/// геометрии (нулевая цена GPU). high-contrast обрабатывается внутри
+/// FrostedGlass; здесь — только пользовательский переключатель.
+class GlassSurface extends StatelessWidget {
+  const GlassSurface({
+    super.key,
+    required this.enabled,
+    this.sigma,
+    this.noise = 0,
+    this.tintOpacity,
+    this.radius,
+    this.padding,
+    this.border = true,
+    required this.child,
+  });
+
+  final bool enabled;
+  final double? sigma;
+  final double noise;
+  final double? tintOpacity;
+  final double? radius;
+  final EdgeInsetsGeometry? padding;
+  final bool border;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!enabled) {
+      final tokens = DazedTokens.of(context);
+      final scheme = Theme.of(context).colorScheme;
+      final glassRadius = BorderRadius.circular(
+        radius ?? tokens.shapeGlassRadius,
+      );
+      return ClipRRect(
+        borderRadius: glassRadius,
+        child: Material(
+          color: tokens.glassTint,
+          shape: RoundedRectangleBorder(
+            borderRadius: glassRadius,
+            side: BorderSide(color: scheme.outline.withValues(alpha: 0.4)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Padding(padding: padding ?? EdgeInsets.zero, child: child),
+        ),
+      );
+    }
+    return FrostedGlass(
+      radius: radius,
+      blurSigma: sigma,
+      noise: noise,
+      tintOpacity: tintOpacity,
+      padding: padding,
+      border: border,
+      child: child,
     );
   }
 }

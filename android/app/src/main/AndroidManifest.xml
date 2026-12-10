@@ -66,6 +66,50 @@
                 <data android:scheme="https" android:host="cloud.mail.ru"/>
             </intent-filter>
         </activity>
+        <!-- Фидбек 2026-12-10 (п.7): альтернативные иконки (activity-alias).
+             Ровно один launcher-компонент включён; переключение — через
+             платформенный канал (MainActivity.applyLauncherIcon), выбор
+             переживает перезапуск, но сбрасывается обновлением приложения —
+             применяется заново при старте (app.dart). -->
+        <activity-alias
+            android:name=".MainActivityIconOnyx"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_onyx"
+            android:roundIcon="@mipmap/ic_launcher_onyx_round"
+            android:label="Dazed">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".MainActivityIconAurora"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_aurora"
+            android:roundIcon="@mipmap/ic_launcher_aurora_round"
+            android:label="Dazed">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".MainActivityIconSunset"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_sunset"
+            android:roundIcon="@mipmap/ic_launcher_sunset_round"
+            android:label="Dazed">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
         <!-- Foreground-служба загрузок (R-01). Без записи в манифесте
              startForegroundService падал с ActivityNotFoundException, Kotlin
              глотал ошибку и служба никогда не стартовала (BUG-003) -->

@@ -9,6 +9,8 @@ import '../../../core/log/log_service.dart';
 import '../../../core/media/preview_cache.dart';
 import '../../../core/network/doh_resolver.dart';
 import '../../../design_system/components.dart';
+import '../../../design_system/customization.dart';
+import '../../../design_system/frosted_glass.dart';
 import '../../../design_system/tokens.dart';
 import '../../../l10n/strings.dart';
 import '../../library/application/library_controller.dart';
@@ -111,6 +113,80 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   controller.setLanguage(lang);
                 },
               ),
+              // Фидбек 2026-12-10 (п.7): выбор шрифта интерфейса.
+              _SegmentRow(
+                icon: Icons.font_download_outlined,
+                title: s.fontLabel,
+                segments: [
+                  DazedSegment(UiFont.system, s.fontSystem),
+                  const DazedSegment(UiFont.inter, 'Inter'),
+                  const DazedSegment(UiFont.manrope, 'Manrope'),
+                  const DazedSegment(UiFont.jetbrainsMono, 'JetBrains'),
+                ],
+                selected: settings.uiFont,
+                onChanged: (font) {
+                  HapticFeedback.selectionClick();
+                  controller.setUiFont(font);
+                },
+              ),
+              // Фидбек п.7: вариант иконки приложения (activity-alias).
+              _SegmentRow(
+                icon: Icons.apps_outlined,
+                title: s.iconLabel,
+                subtitle: s.iconHint,
+                segments: [
+                  DazedSegment(AppIconVariant.dazed, s.iconDefault),
+                  const DazedSegment(AppIconVariant.onyx, 'Onyx'),
+                  const DazedSegment(AppIconVariant.aurora, 'Aurora'),
+                  const DazedSegment(AppIconVariant.sunset, 'Sunset'),
+                ],
+                selected: settings.appIcon,
+                onChanged: (variant) {
+                  HapticFeedback.selectionClick();
+                  controller.setAppIcon(variant);
+                },
+              ),
+              // Фидбек п.8: тема «матовое шумовое стекло» — вкл/выкл,
+              // подробные настройки и живой предпросмотр.
+              _SwitchRow(
+                icon: Icons.ac_unit_outlined,
+                title: s.glassLabel,
+                subtitle: s.glassDesc,
+                value: settings.glassEnabled,
+                onChanged: controller.setGlassEnabled,
+              ),
+              if (settings.glassEnabled) ...[
+                _SliderRow(
+                  icon: Icons.blur_on_outlined,
+                  title: s.glassSigma,
+                  subtitle: '',
+                  valueText: '${settings.glassSigma.round()}',
+                  value: settings.glassSigma,
+                  min: 0,
+                  max: 30,
+                  divisions: 10,
+                  label: '${settings.glassSigma.round()}',
+                  onChanged: controller.setGlassSigma,
+                ),
+                _SliderRow(
+                  icon: Icons.grain_outlined,
+                  title: s.glassNoise,
+                  subtitle: '',
+                  valueText: '${(settings.glassNoise * 100).round()}%',
+                  value: settings.glassNoise,
+                  min: 0,
+                  max: 0.6,
+                  divisions: 6,
+                  label: '${(settings.glassNoise * 100).round()}%',
+                  onChanged: controller.setGlassNoise,
+                ),
+                _GlassPreview(
+                  label: s.glassPreview,
+                  enabled: settings.glassEnabled,
+                  sigma: settings.glassSigma,
+                  noise: settings.glassNoise,
+                ),
+              ],
             ],
           ),
           _SectionHeader(s.sectionNetwork),
@@ -807,6 +883,91 @@ class _MonoBadge extends StatelessWidget {
           color: theme.colorScheme.onSurfaceVariant,
           fontFeatures: [FontFeature.tabularFigures()],
         ),
+      ),
+    );
+  }
+}
+
+/// Фидбек 2026-12-10 (п.8): живой предпросмотр темы стекла — панель
+/// GlassSurface поверх пёстрой подложки; параметры приходят из состояния
+/// настроек, изменения видны мгновенно (формат «вкл/выкл + настройки»).
+class _GlassPreview extends StatelessWidget {
+  const _GlassPreview({
+    required this.label,
+    required this.enabled,
+    required this.sigma,
+    required this.noise,
+  });
+
+  final String label;
+  final bool enabled;
+  final double sigma;
+  final double noise;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Ds.s16, Ds.s4, Ds.s16, Ds.s16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: Ds.s8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(Ds.r16),
+            child: SizedBox(
+              height: 104,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Пёстрая подложка: контент под стеклом должен быть
+                  // различим, чтобы blur и шум читались на предпросмотре.
+                  Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          scheme.primaryContainer,
+                          scheme.secondaryContainer,
+                          scheme.errorContainer,
+                        ],
+                      ),
+                    ),
+                    child: IconTheme(
+                      data: IconThemeData(color: scheme.onPrimaryContainer),
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          Icon(Icons.landscape_outlined, size: 36),
+                          Icon(Icons.music_note_outlined, size: 36),
+                          Icon(Icons.movie_outlined, size: 36),
+                          Icon(Icons.description_outlined, size: 36),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Center(
+                    child: GlassSurface(
+                      enabled: enabled,
+                      sigma: sigma,
+                      noise: noise,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: Ds.s16,
+                        vertical: Ds.s12,
+                      ),
+                      child: Text(
+                        'Dazed · Аа Ёж 123',
+                        style: Theme.of(context).textTheme.bodyLarge,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
