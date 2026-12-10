@@ -237,10 +237,16 @@ class YandexDiskProvider implements CloudProvider {
       body.contains('password') || body.contains('Password');
 
   static String _yandexSort(FolderSort sort) {
+    // Фидбек 2026-12-10 (п.2): контроллер передаёт серверную сортировку
+    // только для полей, которые умеет API (FolderController._serverSorted);
+    // type/natural сюда дойти не могут — StateError как защита от рассинхрона.
     final field = switch (sort.field) {
       FolderSortField.name => 'name',
       FolderSortField.date => 'modified',
       FolderSortField.size => 'size',
+      FolderSortField.type || FolderSortField.natural => throw StateError(
+        'серверная сортировка Яндекса не поддерживает ${sort.field.name}',
+      ),
     };
     return sort.direction == FolderSortDirection.ascending ? field : '-$field';
   }

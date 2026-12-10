@@ -174,7 +174,12 @@ class _AddLinkScreenState extends ConsumerState<AddLinkScreen> {
           ScaffoldMessenger.of(
             context,
           ).showSnackBar(SnackBar(content: Text(s.addSuccess)));
-          context.go('/folder/${source.id}');
+          // Фидбек 2026-12-10 (п.1): go() подменял весь стек маршрутов —
+          // папка становилась корнем без кнопки «Назад» (приходилось
+          // закрывать приложение). pushReplacement кладёт папку НА МЕСТО
+          // формы добавления: библиотека остаётся под ней, «Назад»
+          // возвращает в библиотеку.
+          context.pushReplacement('/folder/${source.id}');
         }
       case AddDuplicate(:final existing):
         final proceed = await _confirmDuplicate(existing.title, s);

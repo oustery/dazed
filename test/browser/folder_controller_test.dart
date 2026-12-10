@@ -353,6 +353,77 @@ void main() {
       expect(refreshed!.sort.direction, FolderSortDirection.descending);
     },
   );
+
+  test(
+    'Фидбек п.2: сортировка по типу — клиентская, серверу sort не передаётся',
+    () async {
+      CloudItem media(String name) =>
+          CloudItem(name: name, isFolder: false, identity: 'id/$name', size: 1);
+      final provider = _FakeProvider([
+        [
+          media('readme.txt'),
+          media('clip.mp4'),
+          media('photo.jpg'),
+          media('song.mp3'),
+          CloudItem(name: 'Подпапка', isFolder: true, identity: 'id/dir'),
+        ],
+      ]);
+      final container = await _makeContainer(provider, cache);
+      addTearDown(container.dispose);
+
+      await container.read(folderControllerProvider('src1').future);
+      final notifier = container.read(
+        folderControllerProvider('src1').notifier,
+      );
+      await notifier.setSort(
+        const FolderSort(FolderSortField.type, FolderSortDirection.ascending),
+      );
+      await container.read(folderControllerProvider('src1').future);
+      final state = container.read(folderControllerProvider('src1')).value;
+      expect(state!.sort.field, FolderSortField.type);
+      // Клиентская сортировка: папки, видео, фото, аудио, прочее.
+      expect(state.items.map((i) => i.name), [
+        'Подпапка',
+        'clip.mp4',
+        'photo.jpg',
+        'song.mp3',
+        'readme.txt',
+      ]);
+      // Яндекс умеет name/date/size; type в API-запрос не попадает.
+      expect(provider.receivedSorts.last, isNull);
+    },
+  );
+
+  test(
+    'Фидбек п.2: natural-сортировка — «Серия 2» раньше «Серия 10»',
+    () async {
+      final provider = _FakeProvider([
+        [pageItem('Серия 10'), pageItem('Серия 2'), pageItem('Серия 1')],
+      ]);
+      final container = await _makeContainer(provider, cache);
+      addTearDown(container.dispose);
+
+      await container.read(folderControllerProvider('src1').future);
+      final notifier = container.read(
+        folderControllerProvider('src1').notifier,
+      );
+      await notifier.setSort(
+        const FolderSort(
+          FolderSortField.natural,
+          FolderSortDirection.ascending,
+        ),
+      );
+      await container.read(folderControllerProvider('src1').future);
+      final state = container.read(folderControllerProvider('src1')).value;
+      expect(state!.sort.field, FolderSortField.natural);
+      expect(state.items.map((i) => i.name), [
+        'Серия 1',
+        'Серия 2',
+        'Серия 10',
+      ]);
+      expect(provider.receivedSorts.last, isNull);
+    },
+  );
 }
 
 class _SlowCancellingProvider extends _FakeProvider {

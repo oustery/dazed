@@ -77,6 +77,8 @@ mixin StringsKeysMixin {
   String get sortName => get('sortName');
   String get sortDate => get('sortDate');
   String get sortSize => get('sortSize');
+  String get sortType => get('sortType');
+  String get sortNatural => get('sortNatural');
   String get sortAscending => get('sortAscending');
   String get listTooltip => get('listTooltip');
   String get gridTooltip => get('gridTooltip');
