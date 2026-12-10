@@ -84,7 +84,8 @@
     "jvmargs",
     "metaspace",
     "unmute",
-    "nodpi"
+    "nodpi",
+    "armv7"
   ],
   "ignorePaths": [
     "build/**",
