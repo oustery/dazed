@@ -515,4 +515,10 @@ class MailCloudProvider implements CloudProvider {
 
   @override
   Map<String, String> downloadHeaders() => {'User-Agent': _browserUa};
+
+  @override
+  Stream<List<int>> transformDownload(
+    ResolvedLink link,
+    Stream<List<int>> raw,
+  ) => raw;
 }

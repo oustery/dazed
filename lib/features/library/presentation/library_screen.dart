@@ -631,6 +631,7 @@ class _SourceCard extends ConsumerWidget {
     final providerName = switch (source.provider) {
       ProviderId.yandexDisk => s.providerYandex,
       ProviderId.mailCloud => s.providerMail,
+      ProviderId.mega => s.providerMega,
     };
 
     final lastOpened = source.lastOpenedAt == null

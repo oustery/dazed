@@ -308,6 +308,7 @@ class _FolderScreenState extends ConsumerState<FolderScreen> {
                       switch (state.source.provider) {
                         ProviderId.yandexDisk => s.providerYandex,
                         ProviderId.mailCloud => s.providerMail,
+                        ProviderId.mega => s.providerMega,
                       },
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

@@ -64,6 +64,8 @@
                 <data android:scheme="https" android:host="disk.yandex.kz"/>
                 <data android:scheme="https" android:host="disk.yandex.uz"/>
                 <data android:scheme="https" android:host="cloud.mail.ru"/>
+                <!-- Фидбек п.6: Mega.nz (v1 — файловые ссылки) -->
+                <data android:scheme="https" android:host="mega.nz"/>
             </intent-filter>
         </activity>
         <!-- Фидбек 2026-12-10 (п.7): альтернативные иконки (activity-alias).

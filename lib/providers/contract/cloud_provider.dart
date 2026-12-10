@@ -16,6 +16,7 @@ class ProviderCapabilities {
     required this.passwordLinks,
     required this.folderDownload,
     required this.experimental,
+    this.resumable = true,
   });
 
   /// Постраничный листинг папок.
@@ -38,6 +39,11 @@ class ProviderCapabilities {
 
   /// Неофициальное API — поведение может измениться.
   final bool experimental;
+
+  /// Докачка с Range-запросами возможна (v0.1.28, фидбек п.6).
+  /// false — CBC-поток Mega нельзя продолжить с середины: пауза/обрыв
+  /// означает полную перезагрузку файла с нуля.
+  final bool resumable;
 }
 
 /// Порядок сортировки папки.
@@ -173,6 +179,14 @@ abstract class CloudProvider {
   /// Дополнительные HTTP-заголовки для загрузки по временному URL
   /// (некоторые CDN требуют браузерный UA).
   Map<String, String> downloadHeaders() => const {};
+
+  /// Обёртка потока скачивания (v0.1.28, фидбек п.6): для зашифрованных
+  /// источников (Mega) расшифровывает байты на лету. По умолчанию поток
+  /// возвращается без изменений.
+  Stream<List<int>> transformDownload(
+    ResolvedLink link,
+    Stream<List<int>> raw,
+  ) => raw;
 }
 
 /// Общий разбор ошибок провайдера по статусу HTTP и содержимому тела.

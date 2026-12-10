@@ -38,6 +38,7 @@ const Map<String, String> kStringsRu = {
   'openProviderPage': 'Открыть у провайдера',
   'providerYandex': 'Яндекс Диск',
   'providerMail': 'Облако Mail.ru',
+  'providerMega': 'Mega.nz',
   'tagExperimental': 'экспериментально',
 
   'addTitle': 'Добавить ссылку',
@@ -430,6 +431,7 @@ const Map<String, String> kStringsEn = {
   'openProviderPage': 'Open at provider',
   'providerYandex': 'Yandex Disk',
   'providerMail': 'Mail.ru Cloud',
+  'providerMega': 'Mega.nz',
   'tagExperimental': 'experimental',
 
   'addTitle': 'Add link',

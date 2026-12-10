@@ -122,6 +122,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
       _providerName = switch (source.provider) {
         ProviderId.yandexDisk => strings.providerYandex,
         ProviderId.mailCloud => strings.providerMail,
+        ProviderId.mega => strings.providerMega,
       };
       final link = await provider.resolve(target);
 

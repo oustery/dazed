@@ -179,6 +179,7 @@ class _LinkFieldState extends ConsumerState<LinkField> {
                           Text(switch (_target!.provider) {
                             ProviderId.yandexDisk => s.providerYandex,
                             ProviderId.mailCloud => s.providerMail,
+                            ProviderId.mega => s.providerMega,
                           }, style: theme.textTheme.titleSmall),
                           Text(
                             s.libLinkReady,

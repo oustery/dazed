@@ -63,9 +63,11 @@ class LinkSource {
     final providerName = json['provider'] as String?;
     return LinkSource(
       id: json['id'] as String,
-      provider: providerName == 'mailCloud'
-          ? ProviderId.mailCloud
-          : ProviderId.yandexDisk,
+      provider: switch (providerName) {
+        'mailCloud' => ProviderId.mailCloud,
+        'mega' => ProviderId.mega,
+        _ => ProviderId.yandexDisk,
+      },
       url: json['url'] as String,
       publicId: json['publicId'] as String,
       title: json['title'] as String? ?? '',

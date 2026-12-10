@@ -180,10 +180,12 @@ class DownloadEngine {
         );
         final uri = Uri.parse(urlStr);
 
-        // 2. Запрос с Range от текущей позиции.
+        // 2. Запрос с Range от текущей позиции. Для не-возобновляемых
+        // источников (Mega: CBC-поток нельзя продолжить с середины,
+        // фидбек п.6) — полная загрузка без Range.
         final headers = {
           ...provider.downloadHeaders(),
-          'Range': 'bytes=$received-',
+          if (provider.capabilities.resumable) 'Range': 'bytes=$received-',
         };
         final response = await _http.getStream(uri, headers: headers);
         final status = response.statusCode;
@@ -261,7 +263,12 @@ class DownloadEngine {
               : FileMode.write,
         );
         try {
-          await for (final chunk in response.stream) {
+          // Расшифровка на лету (Mega): обёртка провайдера; обычные
+          // провайдеры возвращают поток без изменений.
+          await for (final chunk in provider.transformDownload(
+            link,
+            response.stream,
+          )) {
             if (isCancelRequested()) {
               await sink.flush();
               await sink.close();

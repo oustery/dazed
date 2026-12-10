@@ -197,6 +197,12 @@ class _FilterChips extends ConsumerWidget {
             selected: filters.provider,
             onTap: (v) => onChanged(filters.copyWith(provider: v)),
           ),
+          chip<ProviderId>(
+            label: s.providerMega,
+            value: ProviderId.mega,
+            selected: filters.provider,
+            onTap: (v) => onChanged(filters.copyWith(provider: v)),
+          ),
           const VerticalDivider(width: Ds.s16),
           chip<MediaKind>(
             label: s.filterAll,
@@ -248,6 +254,7 @@ class _FeedTile extends ConsumerWidget {
     final providerLabel = switch (item.source.provider) {
       ProviderId.yandexDisk => s.providerYandex,
       ProviderId.mailCloud => s.providerMail,
+      ProviderId.mega => s.providerMega,
     };
     final sizeText = cloudItem.isFolder
         ? providerLabel

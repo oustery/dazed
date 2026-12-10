@@ -253,4 +253,10 @@ class YandexDiskProvider implements CloudProvider {
 
   @override
   Map<String, String> downloadHeaders() => const {};
+
+  @override
+  Stream<List<int>> transformDownload(
+    ResolvedLink link,
+    Stream<List<int>> raw,
+  ) => raw;
 }
