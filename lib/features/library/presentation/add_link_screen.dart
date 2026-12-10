@@ -1,10 +1,17 @@
 // R-12: material.dart де-факто заменяется material_ui —
 // отдельная задача миграции (см. README); подавление точечное.
+import 'dart:convert';
+import 'dart:io';
+
+// R-12: material.dart де-факто заменяется material_ui —
+// отдельная задача миграции (см. README); подавление точечное.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/security/url_guard.dart';
@@ -13,6 +20,7 @@ import '../../../l10n/strings.dart';
 import '../../../providers/registry.dart';
 import '../../settings/application/settings_controller.dart';
 import '../../diagnostics/network_diagnostics.dart';
+import '../application/bulk_import_controller.dart';
 import '../application/intent_receiver.dart';
 import '../application/library_controller.dart';
 
@@ -32,6 +40,11 @@ class _AddLinkScreenState extends ConsumerState<AddLinkScreen> {
   final _name = TextEditingController();
   final _note = TextEditingController();
   bool _checking = false;
+
+  // Фидбек п.4: прогресс массового импорта (зеркало состояния контроллера).
+  bool _bulkRunning = false;
+  int _bulkChecked = 0;
+  int _bulkTotal = 0;
 
   @override
   void initState() {
@@ -61,6 +74,17 @@ class _AddLinkScreenState extends ConsumerState<AddLinkScreen> {
     final target = _url.text.trim().isEmpty
         ? null
         : providerRegistry.detect(_url.text.trim());
+    // Фидбек п.4: прогресс конвейера импорта; завершение — сводка диалогом.
+    ref.listen<BulkImportState>(bulkImportControllerProvider, (prev, next) {
+      setState(() {
+        _bulkRunning = next.running;
+        _bulkChecked = next.checked;
+        _bulkTotal = next.total;
+      });
+      if (prev?.running == true && !next.running) {
+        _showBulkSummary(next);
+      }
+    });
     ref.listen<String?>(incomingLinkProvider, (prev, next) {
       if (next != null && next.isNotEmpty) {
         _url.text = next;
@@ -133,6 +157,32 @@ class _AddLinkScreenState extends ConsumerState<AddLinkScreen> {
             ),
           ),
           const SizedBox(height: 12),
+          // Фидбек 2026-12-10 (п.4): массовый импорт — выбор текстового
+          // файла, Regex-экстракция в изоляте, ограниченно-параллельная
+          // проверка и добавление. Валидация та же, что у ручного ввода.
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _bulkRunning ? null : _pickBulkFile,
+              icon: const Icon(Icons.file_open_outlined),
+              label: Text(s.bulkImportTitle),
+            ),
+          ),
+          if (_bulkRunning) ...[
+            const SizedBox(height: 12),
+            LinearProgressIndicator(
+              value: _bulkTotal > 0 ? _bulkChecked / _bulkTotal : null,
+              minHeight: 3,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              s.bulkChecking
+                  .replaceAll('{x}', '$_bulkChecked')
+                  .replaceAll('{y}', '$_bulkTotal'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+          const SizedBox(height: 12),
           Text(
             s.privacyNote,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -153,6 +203,128 @@ class _AddLinkScreenState extends ConsumerState<AddLinkScreen> {
       setState(() => _url.text = text);
     }
   }
+
+  /// Фидбек п.4: выбор текстового файла со ссылками и запуск конвейера.
+  /// Разбор — локальный (приватность); наружу уходят только сами ссылки.
+  Future<void> _pickBulkFile() async {
+    final s = ref.read(stringsProvider);
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['txt', 'md', 'csv', 'json', 'log'],
+      );
+      final picked = files.firstOrNull;
+      if (picked == null) return;
+      final path = picked.path;
+      if (path == null) {
+        _showBulkError(s.bulkFileReadFailed);
+        return;
+      }
+      final f = File(path);
+      if (f.lengthSync() > 10 * 1024 * 1024) {
+        _showBulkError(s.bulkFileTooBig);
+        return;
+      }
+      final text = utf8.decode(await f.readAsBytes(), allowMalformed: true);
+      await ref.read(bulkImportControllerProvider.notifier).runFromText(text);
+    } on PlatformException {
+      _showBulkError(s.bulkFileReadFailed);
+    } catch (_) {
+      // Пользователь отменил выбор — не ошибка.
+    }
+  }
+
+  void _showBulkError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Сводка конвейера: счётчики по статусам и первые строки списка.
+  Future<void> _showBulkSummary(BulkImportState state) async {
+    if (!mounted) return;
+    final s = ref.read(stringsProvider);
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(s.bulkImportTitle),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              s.bulkSummary
+                  .replaceAll('{added}', '${state.added}')
+                  .replaceAll('{duplicates}', '${state.duplicates}')
+                  .replaceAll('{unknown}', '${state.unknown}')
+                  .replaceAll('{errors}', '${state.errors}'),
+            ),
+            if (state.results.isNotEmpty) const SizedBox(height: 12),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final r in state.results.take(50))
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Row(
+                          children: [
+                            Icon(_bulkStatusIcon(r.status), size: 16),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                r.url,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (state.results.length > 50)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          s.bulkTruncated.replaceAll(
+                            '{n}',
+                            '${state.results.length - 50}',
+                          ),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(s.cancel),
+          ),
+        ],
+      ),
+    );
+    ref.read(bulkImportControllerProvider.notifier).reset();
+    if (mounted) {
+      setState(() {
+        _bulkRunning = false;
+        _bulkChecked = 0;
+        _bulkTotal = 0;
+      });
+    }
+  }
+
+  IconData _bulkStatusIcon(BulkStatus status) => switch (status) {
+    BulkStatus.added => Icons.check_circle_outline,
+    BulkStatus.duplicate => Icons.copy_outlined,
+    BulkStatus.unknown => Icons.help_outline,
+    BulkStatus.error => Icons.error_outline,
+  };
 
   Future<void> _submit({bool allowDuplicate = false}) async {
     final s = ref.read(stringsProvider);
