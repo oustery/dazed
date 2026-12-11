@@ -3,10 +3,16 @@ import 'dart:convert';
 import '../../../core/errors/app_error.dart';
 import '../../../core/network/app_http.dart';
 
-/// HTTP-шов к API Mega (g.api.mega.co.nz) — фидбек 2026-12-10, п.6.
-/// Выделен классом, чтобы тесты подменяли транспорт (фейковый MegaApi)
-/// без сети. Endpoint доступен из песочницы (проба 2026-12-10: HTTP 200,
-/// код ошибки [-2] на несуществующий handle — протокол отвечает).
+/// HTTP-шов к API Mega (g.api.mega.co.nz) — v0.1.30 (Mega v2).
+///
+/// Схемы команд сверены с официальным клиентом и проверены на реальных
+/// публичных ссылках (прототип 2026-12-11):
+/// - метаданные файла: a:'g', p — СТРОКА-хендл (v1 передавала объект —
+///   протокол это отбрасывал с EARGS), ssl:2 → CDN *.storage.mega.nz;
+/// - листинг публичной папки: a:'f', c:1, ca:1, r:1 + query n=<хендл
+///   папки>;
+/// - выдача файла из папки: a:'g', g:1, n:<хендл узла> + query
+///   n=<хендл папки>.
 class MegaApi {
   MegaApi({AppHttpClient? client}) : _client = client ?? _makeClient();
 
@@ -25,9 +31,13 @@ class MegaApi {
   int _sequence = 0;
 
   /// Выполнить команду API: тело — JSON-массив из одной команды.
-  /// Ответ — массив [код_ошибки] или [0, {payload}].
-  Future<Map<String, dynamic>> command(Map<String, dynamic> action) async {
-    final uri = Uri.parse('$_endpoint?id=$_sequence');
+  /// [queryN] — параметр n= в query (публичный хендл папки).
+  /// Ответ — [код_ошибки] или [0, {payload}].
+  Future<Map<String, dynamic>> command(
+    Map<String, dynamic> action, {
+    String? queryN,
+  }) async {
+    final uri = Uri.parse('$_endpoint?id=$_sequence${queryN == null ? '' : '&n=$queryN'}');
     _sequence++;
     final response = await _client.postJson(uri, [action]);
     if (response.status != 200) {
@@ -58,12 +68,10 @@ class MegaApi {
     return first;
   }
 
-  /// Метаданные файла: a:'g', p:{handle} — размер и зашифрованные атрибуты.
+  /// Метаданные файла: a:'g', p:<хендл-строка> — размер и зашифрованные
+  /// атрибуты.
   Future<MegaFileMeta> fileMeta(String handle) async {
-    final payload = await command({
-      'a': 'g',
-      'p': {'handle': handle},
-    });
+    final payload = await command({'a': 'g', 'p': handle, 'ssl': 2});
     final at = payload['at'] as String?;
     final size = payload['s'];
     if (at == null || size is! int) {
@@ -72,13 +80,60 @@ class MegaApi {
     return MegaFileMeta(sizeBytes: size, at: at);
   }
 
-  /// Временный URL содержимого: a:'g', g:1.
+  /// Временный URL содержимого корневого файла: a:'g', g:1, p:<хендл>.
   Future<String> downloadUrl(String handle) async {
-    final payload = await command({
-      'a': 'g',
-      'g': 1,
-      'p': {'handle': handle},
-    });
+    final payload = await command({'a': 'g', 'g': 1, 'p': handle, 'ssl': 2});
+    return _urlFrom(payload);
+  }
+
+  /// Листинг публичной папки: a:'f', c:1, ca:1, r:1, query n=<хендл
+  /// папки>. Возвращает дерево узлов (r:1 — рекурсивно).
+  Future<List<MegaNode>> folderListing(String folderHandle) async {
+    final payload = await command(
+      {'a': 'f', 'c': 1, 'ca': 1, 'r': 1},
+      queryN: folderHandle,
+    );
+    final nodes = payload['f'];
+    if (nodes is! List) {
+      throw const ProviderChangedError('mega-listing-shape');
+    }
+    final result = <MegaNode>[];
+    for (final raw in nodes) {
+      if (raw is! Map<String, dynamic>) continue;
+      final handle = raw['h'] as String?;
+      final kind = raw['t'];
+      if (handle == null || kind is! int) continue;
+      // t: 0 файл, 1 папка, 2/3/4 — системные корни (пропускаем).
+      if (kind != 0 && kind != 1) continue;
+      final k = raw['k'] as String?;
+      // k: '<владелец>:<ключ>'; у корня шаринга ключа может не быть.
+      final keyPart = k == null || !k.contains(':') ? null : k.split(':')[1];
+      result.add(MegaNode(
+        handle: handle,
+        isFile: kind == 0,
+        parent: raw['p'] as String?,
+        sizeBytes: raw['s'] is int ? raw['s'] as int : null,
+        modified: raw['ts'] is int
+            ? DateTime.fromMillisecondsSinceEpoch(raw['ts'] as int * 1000)
+            : null,
+        keyB64: keyPart,
+        attrB64: raw['a'] as String?,
+      ));
+    }
+    return result;
+  }
+
+  /// Временный URL файла из публичной папки: a:'g', g:1, n:<хендл
+  /// узла>, query n=<хендл папки>.
+  Future<String> folderFileUrl(String nodeHandle, String folderHandle) async {
+    final payload = await command(
+      {'a': 'g', 'g': 1, 'n': nodeHandle, 'ssl': 2},
+      queryN: folderHandle,
+    );
+    return _urlFrom(payload);
+  }
+
+  String _urlFrom(Map<String, dynamic> payload) {
     final url = payload['url'] as String?;
     if (url == null || url.isEmpty) {
       throw const ProviderChangedError('mega-url-shape');
@@ -97,4 +152,29 @@ class MegaFileMeta {
 
   /// Зашифрованные атрибуты (base64): имя файла внутри.
   final String at;
+}
+
+/// Узел публичной папки (файл или папка).
+class MegaNode {
+  const MegaNode({
+    required this.handle,
+    required this.isFile,
+    required this.parent,
+    required this.sizeBytes,
+    required this.modified,
+    required this.keyB64,
+    required this.attrB64,
+  });
+
+  final String handle;
+  final bool isFile;
+  final String? parent;
+  final int? sizeBytes;
+  final DateTime? modified;
+
+  /// Зашифрованный ключ узла (base64url; расшифровывается share-ключом).
+  final String? keyB64;
+
+  /// Зашифрованные атрибуты (base64url; имя внутри).
+  final String? attrB64;
 }

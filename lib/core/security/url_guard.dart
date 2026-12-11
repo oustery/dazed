@@ -174,28 +174,71 @@ class UrlGuard {
     );
   }
 
-  /// Фидбек п.6 (v0.1.28): Mega.nz — только файловые ссылки
-  /// /file/{handle}#{key}. Папки (/folder/...) требуют общих ключей
-  /// шаринга для каждого узла дерева — v2, в v1 сознательно не
-  /// распознаются (пользователю честная ошибка «не распознано»).
+  /// Mega.nz v0.1.30 (Mega v2): файловые и папочные ссылки, новые и
+  /// legacy-форматы. Файл: /file/{h}#{key43} и /#!{h}!{key43}; папка:
+  /// /folder/{h}#{key22} (вложенные /folder/{sub} игнорируются —
+  /// листинг r:1 возвращает всё дерево), /#F!{h}!{key22} и /#N!{h}!{key22}.
+  /// Ключ файла — 43 симв. base64url (32 байта: AES + nonce + MAC),
+  /// папки — 22 симв. (share-ключ 16 байт).
   LinkTarget? _detectMega(String host, String path, Uri uri) {
+    final hPattern = r'[A-Za-z0-9_-]';
     final segments = path
         .split('/')
         .where((s) => s.isNotEmpty)
         .toList(growable: false);
-    if (segments.length != 2 || segments.first != 'file') return null;
-    final handle = segments[1];
-    if (!RegExp(r'^[A-Za-z0-9_-]{8}$').hasMatch(handle)) return null;
-    final key = uri.fragment;
-    // Ключ — 22 символа base64url = 16 байт (AES-128); IV — сам ключ.
-    if (!RegExp(r'^[A-Za-z0-9_-]{22}$').hasMatch(key)) return null;
-    final normalized = 'https://mega.nz/file/$handle#$key';
-    return LinkTarget(
-      provider: ProviderId.mega,
-      publicId: '$handle#$key',
-      normalizedUrl: normalized,
-      kind: LinkKind.file,
-    );
+    final fragment = uri.fragment;
+
+    // Новые форматы: /file/<h>#<key> и /folder/<h>#<key>[/folder/<sub>…].
+    if (segments.length >= 2 &&
+        (segments.first == 'file' || segments.first == 'folder')) {
+      final isFile = segments.first == 'file';
+      final handle = segments[1];
+      if (!RegExp('^$hPattern{8}\$').hasMatch(handle)) return null;
+      if (!isFile) {
+        // Вложенные сегменты — только /folder/<хендл>; игнорируем их
+        // (листинг рекурсивный, подпапка доступна из дерева).
+        for (var i = 2; i + 1 < segments.length; i += 2) {
+          if (segments[i] != 'folder' ||
+              !RegExp('^$hPattern{8}\$').hasMatch(segments[i + 1])) {
+            return null;
+          }
+        }
+        if (segments.length % 2 != 0) return null;
+      } else if (segments.length != 2) {
+        return null;
+      }
+      final keyLength = isFile ? 43 : 22;
+      if (!RegExp('^$hPattern{$keyLength}\$').hasMatch(fragment)) return null;
+      final kind = isFile ? LinkKind.file : LinkKind.folder;
+      return LinkTarget(
+        provider: ProviderId.mega,
+        publicId: '$handle#$fragment',
+        normalizedUrl: 'https://mega.nz/${segments.first}/$handle#$fragment',
+        kind: kind,
+      );
+    }
+
+    // Legacy-форматы: /#!{h}!{key} (файл), /#F!{h}!{key} и
+    // /#N!{h}!{key} (папки); весь идентификатор — во фрагменте.
+    if (segments.isEmpty && fragment.isNotEmpty) {
+      final legacy = RegExp(
+        '^([!FN])($hPattern{8})!($hPattern{22,43})\$',
+      ).firstMatch(fragment);
+      if (legacy == null) return null;
+      final marker = legacy.group(1)!;
+      final handle = legacy.group(2)!;
+      final key = legacy.group(3)!;
+      final kind = marker == '!' ? LinkKind.file : LinkKind.folder;
+      if (kind == LinkKind.file && key.length != 43) return null;
+      if (kind == LinkKind.folder && key.length != 22) return null;
+      return LinkTarget(
+        provider: ProviderId.mega,
+        publicId: '$handle#$key',
+        normalizedUrl: 'https://mega.nz/folder/$handle#$key',
+        kind: kind,
+      );
+    }
+    return null;
   }
 
   /// Строгая проверка распознанной ссылки: выбрасывает InvalidLinkError.
