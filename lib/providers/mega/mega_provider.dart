@@ -162,16 +162,13 @@ class MegaProvider extends CloudProvider {
     } else {
       final cache = _folderCaches[link.target.publicId];
       final node = identity == null ? null : cache?.nodes[identity];
-      if (cache != null && node != null && node.isFile) {
-        final share = MegaCrypto.parseShareKeyFragment(parts.key);
-        final b64 = node.keyB64 == null
-            ? null
-            : MegaCrypto.decodeB64Url(node.keyB64!);
-        if (share != null && b64 != null) {
-          final rawKey = MegaCrypto.decryptNodeKey(share, b64);
-          keys = MegaCrypto.fileKeyFromRaw(rawKey);
-          size = node.sizeBytes;
-        }
+      // Ключ узла уже расшифрован при листинге (rawKey, 32 байта у файла).
+      if (node != null &&
+          node.isFile &&
+          node.rawKey != null &&
+          node.rawKey!.length == 32) {
+        keys = MegaCrypto.fileKeyFromRaw(node.rawKey!);
+        size = node.sizeBytes;
       }
     }
     if (keys == null) {

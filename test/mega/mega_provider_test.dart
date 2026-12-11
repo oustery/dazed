@@ -12,9 +12,7 @@ import 'package:dazed/providers/mega/mega_crypto.dart';
 import 'package:dazed/providers/mega/mega_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:pointycastle/api.dart';
-import 'package:pointycastle/block/aes.dart';
-import 'package:pointycastle/key/params.dart';
+import 'package:pointycastle/export.dart';
 
 /// Mega v2 (v0.1.30): файловые и папочные ссылки. Транспорт — фейковый
 /// MegaApi с фикстурой публичной папки; крипто-схемы покрыты

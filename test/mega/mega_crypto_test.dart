@@ -4,9 +4,7 @@ import 'dart:typed_data';
 import 'package:dazed/core/errors/app_error.dart';
 import 'package:dazed/providers/mega/mega_crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pointycastle/api.dart';
-import 'package:pointycastle/block/aes.dart';
-import 'package:pointycastle/key/params.dart';
+import 'package:pointycastle/export.dart';
 
 /// Крипто-схема Mega v2 (v0.1.30): сверена с официальным клиентом
 /// (meganz/webclient fileTextEditor.verify + transfers/utils
