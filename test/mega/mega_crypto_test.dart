@@ -137,17 +137,22 @@ void main() {
   group('MegaCrypto: узлы папки', () {
     test('ключ узла расшифровывается share-ключом (ECB)', () {
       final share = Uint8List.fromList(List.generate(16, (i) => i * 3 + 1));
-      final nodeKey = _wordsToBytes([
-        ..._officialAesWords,
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-      ]);
+      // 32-байтный ключ узла: AES-ключ = XOR половин — строим так,
+      // чтобы XOR половин давал официальные слова AES-ключа.
+      const secondHalfWords = [
+        0x01020304,
+        0x05060708,
+        0x090A0B0C,
+        0x0D0E0F10,
+        0x11223344,
+        0x55667788,
+        0x99AABBCC,
+        0xDDEEFF00,
+      ];
+      final firstHalfWords = [
+        for (var i = 0; i < 4; i++) _officialAesWords[i] ^ secondHalfWords[i],
+      ];
+      final nodeKey = _wordsToBytes([...firstHalfWords, ...secondHalfWords]);
       // Mega шифрует ключи узлов ECB share-ключом: обратная операция —
       // ECB-дешифровка; проверяем на симметрии ECB-шифрованием.
       final enc = <int>[];

@@ -169,14 +169,15 @@ class MegaCrypto {
   }
 
   /// Обратная операция для round-trip тестов: 'MEGA' + JSON + нулевой
-  /// паддинг (последний байт — длина паддинга, включая сам байт).
+  /// паддинг (формат реального Mega: без байта длины паддинга — сверено
+  /// с megajs packAttributes и mega.py; расшифровка обрезает нули).
   static String encryptAttributes({
     required Uint8List aesKey,
     required String json,
   }) {
     final data = [...utf8.encode('MEGA'), ...utf8.encode(json)];
-    final padLen = 16 - (data.length % 16);
-    final padded = [...data, ...List<int>.filled(padLen - 1, 0), padLen];
+    final pad = (16 - data.length % 16) % 16;
+    final padded = [...data, ...List<int>.filled(pad, 0)];
     return encodeB64Url(
       encryptAttributesRaw(aesKey, Uint8List.fromList(padded)),
     );
