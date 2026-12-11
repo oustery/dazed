@@ -19,9 +19,8 @@ import 'package:pointycastle/export.dart';
 /// официальными векторами в mega_crypto_test.dart. Живая проверка на
 /// реальных ссылках выполнена в прототипе 2026-12-11 (см. CHANGELOG).
 const _fileHandle = 'AbCd1234';
-final Uint8List _fileRawKey = Uint8List.fromList(
-  List.generate(32, (i) => i * 5 + 9),
-);
+// _fileRawKey определён ниже (после данных фикстуры): ключ корневого
+// файла согласован с файлом 1 (aes/nonce/mac от его содержимого).
 final String _fileKeyFragment = MegaCrypto.encodeB64Url(_fileRawKey);
 final _fileLink = 'https://mega.nz/file/$_fileHandle#$_fileKeyFragment';
 
