@@ -103,10 +103,25 @@ Uint8List _macOf(Uint8List plain, Uint8List aesKey, Uint8List nonce) {
     padded.setRange(0, plain.length - full, Uint8List.sublistView(plain, full));
     chain(padded);
   }
-  // condense одного чанка: acc = ECB(acc ^ m) = ECB(m)
+  // condense одного чанка: acc = ECB(acc ^ m) = ECB(m); в ключ кладутся
+  // XOR-ПАРЫ слов: [w0^w1, w2^w3] (8 байт) — как в официальном клиенте.
   final out = Uint8List(16);
   ecb.processBlock(mac, 0, out, 0);
-  return out;
+  int word(int i) =>
+      (out[i] << 24 | out[i + 1] << 16 | out[i + 2] << 8 | out[i + 3]) &
+      0xFFFFFFFF;
+  final m01 = word(0) ^ word(4);
+  final m23 = word(8) ^ word(12);
+  final result = Uint8List(8);
+  result[0] = (m01 >> 24) & 0xFF;
+  result[1] = (m01 >> 16) & 0xFF;
+  result[2] = (m01 >> 8) & 0xFF;
+  result[3] = m01 & 0xFF;
+  result[4] = (m23 >> 24) & 0xFF;
+  result[5] = (m23 >> 16) & 0xFF;
+  result[6] = (m23 >> 8) & 0xFF;
+  result[7] = m23 & 0xFF;
+  return result;
 }
 
 // Ожидаемые MAC — вычислены от содержимого (ключ узла несёт MAC данных).
