@@ -228,6 +228,9 @@ class _StreamDecryptor {
   final Uint8List _counterBlock = Uint8List(16);
   final Uint8List _keystream = Uint8List(16);
   final List<int> _buffer = [];
+
+  /// Курсор потреблённого префикса буфера (вместо removeRange — O(n)).
+  int _bufStart = 0;
   final List<Uint8List> _chunkMacs = [];
 
   /// Сколько байт keystream текущего блока уже потреблено (для докачки
@@ -280,9 +283,11 @@ class _StreamDecryptor {
       while (true) {
         // Первый блок докачки: потребляем только хвост keystream-блока.
         final need = 16 - _ksOffset;
-        if (_buffer.length < need) break;
-        final block = Uint8List.fromList(_buffer.sublist(0, need));
-        _buffer.removeRange(0, need);
+        if (_buffer.length - _bufStart < need) break;
+        final block = Uint8List.fromList(
+          _buffer.sublist(_bufStart, _bufStart + need),
+        );
+        _bufStart += need;
         final plain = _decryptBlock(block, need);
         controller.add(plain);
         if (_macActive) {
@@ -292,6 +297,12 @@ class _StreamDecryptor {
             _pushChunkMac();
           }
         }
+      }
+      if (_bufStart == _buffer.length && _bufStart > 0) {
+        // Компактация: потреблённый префикс больше не нужен
+        // (курсор вместо removeRange — O(n) на весь поток).
+        _buffer.clear();
+        _bufStart = 0;
       }
     }
 
@@ -351,9 +362,10 @@ class _StreamDecryptor {
   }
 
   Future<void> _finish(StreamController<List<int>> controller) async {
-    if (_buffer.isNotEmpty) {
-      final tail = Uint8List.fromList(_buffer);
+    if (_buffer.length > _bufStart) {
+      final tail = Uint8List.fromList(_buffer.sublist(_bufStart));
       _buffer.clear();
+      _bufStart = 0;
       final plain = Uint8List(tail.length);
       _aes.processBlock(_counterBlock, 0, _keystream, 0);
       for (var i = 0; i < tail.length; i++) {
@@ -362,9 +374,11 @@ class _StreamDecryptor {
       _ksOffset = 0;
       controller.add(plain);
       if (_macActive) {
-        // Хвост чанка входит в MAC с нулевым паддингом до 16.
+        // Хвост чанка входит в MAC в РАСШИФРОВАННОМ виде (как полные
+        // блоки выше — _updateMac получает plaintext) с нулевым
+        // паддингом до 16.
         final padded = Uint8List(16);
-        padded.setAll(0, tail);
+        padded.setAll(0, plain);
         for (var i = 0; i < 16; i++) {
           _macState[i] ^= padded[i];
         }
