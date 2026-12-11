@@ -208,12 +208,18 @@ class UrlGuard {
         return null;
       }
       final keyLength = isFile ? 43 : 22;
-      if (!RegExp('^$hPattern{$keyLength}\$').hasMatch(fragment)) return null;
+      // Подпапка идёт в том же фрагменте: #<key>/folder/<sub> — берём
+      // только ключ (листинг r:1 вернёт всё дерево).
+      final keyMatch = RegExp(
+        '^($hPattern{$keyLength})(/folder/$hPattern{8})*\$',
+      ).firstMatch(fragment);
+      if (keyMatch == null) return null;
+      final key = keyMatch.group(1)!;
       final kind = isFile ? LinkKind.file : LinkKind.folder;
       return LinkTarget(
         provider: ProviderId.mega,
-        publicId: '$handle#$fragment',
-        normalizedUrl: 'https://mega.nz/${segments.first}/$handle#$fragment',
+        publicId: '$handle#$key',
+        normalizedUrl: 'https://mega.nz/${segments.first}/$handle#$key',
         kind: kind,
       );
     }
@@ -221,22 +227,33 @@ class UrlGuard {
     // Legacy-форматы: /#!{h}!{key} (файл), /#F!{h}!{key} и
     // /#N!{h}!{key} (папки); весь идентификатор — во фрагменте.
     if (segments.isEmpty && fragment.isNotEmpty) {
-      final legacy = RegExp(
-        '^([!FN])($hPattern{8})!($hPattern{22,43})\$',
+      final fileLegacy = RegExp(
+        '^!($hPattern{8})!($hPattern{43})\$',
       ).firstMatch(fragment);
-      if (legacy == null) return null;
-      final marker = legacy.group(1)!;
-      final handle = legacy.group(2)!;
-      final key = legacy.group(3)!;
-      final kind = marker == '!' ? LinkKind.file : LinkKind.folder;
-      if (kind == LinkKind.file && key.length != 43) return null;
-      if (kind == LinkKind.folder && key.length != 22) return null;
-      return LinkTarget(
-        provider: ProviderId.mega,
-        publicId: '$handle#$key',
-        normalizedUrl: 'https://mega.nz/folder/$handle#$key',
-        kind: kind,
-      );
+      if (fileLegacy != null) {
+        return LinkTarget(
+          provider: ProviderId.mega,
+          publicId: '${fileLegacy.group(1)!}#${fileLegacy.group(2)!}',
+          normalizedUrl:
+              'https://mega.nz/file/${fileLegacy.group(1)!}'
+              '#${fileLegacy.group(2)!}',
+          kind: LinkKind.file,
+        );
+      }
+      final folderLegacy = RegExp(
+        '^[FN]!($hPattern{8})!($hPattern{22})\$',
+      ).firstMatch(fragment);
+      if (folderLegacy != null) {
+        return LinkTarget(
+          provider: ProviderId.mega,
+          publicId: '${folderLegacy.group(1)!}#${folderLegacy.group(2)!}',
+          normalizedUrl:
+              'https://mega.nz/folder/${folderLegacy.group(1)!}'
+              '#${folderLegacy.group(2)!}',
+          kind: LinkKind.folder,
+        );
+      }
+      return null;
     }
     return null;
   }

@@ -329,7 +329,11 @@ class _StreamDecryptor {
     for (var i = 0; i < 16; i++) {
       _macState[i] ^= plain[i];
     }
-    _macAes!.processBlock(_macState, 0, _macState, 0);
+    // Отдельный выходной буфер: pointycastle не гарантирует поведение
+    // при совпадении входного и выходного блоков.
+    final out = Uint8List(16);
+    _macAes!.processBlock(_macState, 0, out, 0);
+    _macState = out;
   }
 
   void _pushChunkMac() {
@@ -359,7 +363,9 @@ class _StreamDecryptor {
         for (var i = 0; i < 16; i++) {
           _macState[i] ^= padded[i];
         }
-        _macAes!.processBlock(_macState, 0, _macState, 0);
+        final out = Uint8List(16);
+        _macAes!.processBlock(_macState, 0, out, 0);
+        _macState = out;
         _pos += tail.length;
         _chunkMacs.add(Uint8List.fromList(_macState));
       }
