@@ -13,6 +13,11 @@ class PlaybackPositionStore {
   final Ref _ref;
   static const String _prefsKey = 'playback.positions';
 
+  /// Фидбек 2026-12-11 (исправление): карта позиций ограничена — при
+  /// превышении вытесняются самые старые вставки; прежде запись росла
+  /// неограниченно (в т.ч. сироты после переименования файлов).
+  static const int maxEntries = 100;
+
   SharedPreferences get _prefs => _ref.read(sharedPreferencesProvider);
 
   Future<int> load(String key) async {
@@ -23,6 +28,9 @@ class PlaybackPositionStore {
   Future<void> save(String key, int positionMs) async {
     final map = _map();
     map[key] = positionMs;
+    while (map.length > maxEntries) {
+      map.remove(map.keys.first); // LinkedHashMap: первая вставка
+    }
     await _prefs.setString(_prefsKey, jsonEncode(map));
   }
 

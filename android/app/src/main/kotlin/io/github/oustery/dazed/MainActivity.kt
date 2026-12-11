@@ -439,9 +439,8 @@ class MainActivity : FlutterActivity() {
     /// нужно для повторного применения при старте, app.dart).
     private fun applyLauncherIcon(id: String): Boolean = try {
         val aliases = mapOf(
-            "onyx" to "io.github.oustery.dazed.MainActivityIconOnyx",
-            "aurora" to "io.github.oustery.dazed.MainActivityIconAurora",
-            "sunset" to "io.github.oustery.dazed.MainActivityIconSunset",
+            "orbit" to "io.github.oustery.dazed.MainActivityIconOrbit",
+            "prism" to "io.github.oustery.dazed.MainActivityIconPrism",
         )
         val target = aliases[id]
         if (target == null && id != "dazed") {

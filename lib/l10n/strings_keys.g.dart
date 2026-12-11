@@ -279,6 +279,8 @@ mixin StringsKeysMixin {
   String get updateChecking => get('updateChecking');
   String get updateFailed => get('updateFailed');
   String get updateDownloading => get('updateDownloading');
+  String get updateProgressOf => get('updateProgressOf');
+  String get updateProgressEta => get('updateProgressEta');
   String get updateInstallPermission => get('updateInstallPermission');
   String get updateInstallPermissionDesc => get('updateInstallPermissionDesc');
   String get updateGrantPermission => get('updateGrantPermission');
@@ -327,5 +329,8 @@ mixin StringsKeysMixin {
   String get unitMb => get('unitMb');
   String get unitGb => get('unitGb');
   String get unitTb => get('unitTb');
+  String get unitEtaSec => get('unitEtaSec');
+  String get unitEtaMin => get('unitEtaMin');
+  String get unitEtaHour => get('unitEtaHour');
   String get perSecond => get('perSecond');
 }

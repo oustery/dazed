@@ -58,7 +58,8 @@ class VideoPlayerScreen extends ConsumerStatefulWidget {
   ConsumerState<VideoPlayerScreen> createState() => _VideoPlayerScreenState();
 }
 
-class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
+class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
+    with WidgetsBindingObserver {
   CloudItem? _item;
   VideoPlayerController? _controller;
   bool _initializing = true;
@@ -73,6 +74,15 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
   Duration? _resumeHint;
   int _urlAttempts = 0;
 
+  /// Фидбек 2026-12-11 (исправление гонки): поколение попытки
+  /// инициализации. Быстрый двойной тап по «Повторить» или retry во время
+  /// ещё не завершённой инициализации не должен плодить параллельные
+  /// цепочки await — устаревшая попытка прерывает сам себя.
+  int _initSeq = 0;
+
+  /// Повторный вход в _initPlayer подавляется (деbounce кнопки Retry).
+  bool _initInFlight = false;
+
   /// Фидбек п.3: локальное состояние перетаскивания полосы позиции —
   /// seek уходит в сеть один раз при отпускании (см. SeekBarDrag).
   final SeekBarDrag _seekDrag = SeekBarDrag();
@@ -80,31 +90,58 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     try {
       final decoded = jsonDecode(widget.itemJson);
       if (decoded is Map<String, dynamic>) {
         _item = CloudItem.fromJson(decoded);
+      } else {
+        // Не-Map JSON (исправление): раньше плеер молча зависал на спиннере.
+        _errorCode = 'invalidLink';
+        _initializing = false;
       }
     } on FormatException {
       _errorCode = 'invalidLink';
       _initializing = false;
+    } catch (_) {
+      // Любая иная ошибка разбора фикстуры узла — та же явная ошибка UI,
+      // а не краш при открытии (исправление).
+      _errorCode = 'invalidLink';
+      _initializing = false;
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) => _initPlayer());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _initPlayer();
+    });
   }
 
   String get _positionKey =>
       'v|${widget.sourceId}|${_item?.identity ?? ''}|${_item?.name ?? ''}';
 
+  /// Закрытие контроллера с отсоединением слушателя (единая точка,
+  /// чтобы ни один путь не оставлял ExoPlayer-ресурсы незакрытыми).
+  Future<void> _disposeController() async {
+    _controller?.removeListener(_onPlayerUpdate);
+    final c = _controller;
+    _controller = null;
+    try {
+      await c?.dispose();
+    } catch (_) {
+      // video_player иногда кидает при dispose мёртвого канала — ресурс
+      // всё равно освобождён платформенной стороной.
+    }
+  }
+
   Future<void> _initPlayer({bool isRetry = false}) async {
     final item = _item;
-    if (item == null) return;
+    if (item == null || !mounted || _initInFlight) return;
+    _initInFlight = true;
+    final seq = ++_initSeq;
     setState(() {
       _initializing = true;
-      if (!isRetry) _errorCode = null;
+      _errorCode = null;
     });
 
-    await _controller?.dispose();
-    _controller = null;
+    await _disposeController();
 
     try {
       final registry = ref.read(providerRegistryProvider);
@@ -131,32 +168,39 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
         link,
         identity: item.identity,
       );
+      // Попытка могла устареть за время сетевых await (повторный Retry).
+      if (seq != _initSeq || !mounted) return;
+
       final controller = VideoPlayerController.networkUrl(
         Uri.parse(url),
         httpHeaders: provider.downloadHeaders(),
       );
-
       _controller = controller;
       await controller.initialize();
+      if (seq != _initSeq || !mounted) {
+        await _disposeController();
+        return;
+      }
 
       final store = ref.read(playbackPositionStoreProvider);
       final savedMs = await store.load(_positionKey);
       if (savedMs > 0 && savedMs < controller.value.duration.inMilliseconds) {
         await controller.seekTo(Duration(milliseconds: savedMs));
         // Аудит 6.7: индикатор «Продолжаем с 12:34» — 4 с, как панели.
-        if (mounted) {
-          setState(() => _resumeHint = Duration(milliseconds: savedMs));
-          _resumeTimer?.cancel();
-          _resumeTimer = Timer(const Duration(seconds: 4), () {
-            if (mounted) setState(() => _resumeHint = null);
-          });
-        }
+        setState(() => _resumeHint = Duration(milliseconds: savedMs));
+        _resumeTimer?.cancel();
+        _resumeTimer = Timer(const Duration(seconds: 4), () {
+          if (mounted) setState(() => _resumeHint = null);
+        });
       }
       await controller.setPlaybackSpeed(_speed);
+      // Исправление: громкость восстанавливается при пересоздании
+      // контроллера (прежде mute терялся после авто-retry URL).
+      await controller.setVolume(_muted ? 0 : 1);
       await controller.play();
 
       if (!mounted) {
-        await controller.dispose();
+        await _disposeController();
         return;
       }
       setState(() {
@@ -171,49 +215,86 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
         _savePosition();
       });
     } on AppError catch (e) {
-      if (!mounted) return;
+      if (seq != _initSeq || !mounted) return;
+      // Исправление: при провале инициализации «битый» контроллер
+      // закрывается — прежде он оставался в _controller с живыми
+      // платформенными ресурсами.
+      await _disposeController();
       setState(() {
         _errorCode = e.code;
         _initializing = false;
       });
     } catch (e) {
+      if (seq != _initSeq) return;
       // video_player не всегда даёт типизированную ошибку: кодек/сеть.
       // Автообновление URL один раз — истечение временной ссылки.
       if (_urlAttempts < 1) {
         _urlAttempts++;
-        await _initPlayer(isRetry: true);
-        return;
+        _initInFlight = false;
+        return _initPlayer(isRetry: true);
       }
       if (!mounted) return;
+      await _disposeController();
       setState(() {
         _errorCode = 'unsupported';
         _initializing = false;
       });
+    } finally {
+      if (seq == _initSeq) _initInFlight = false;
     }
+  }
+
+  /// Разбор ошибки, возникшей в середине воспроизведения: кодек или
+  /// сеть (прежде все такие ошибки показывались как «истёкшая ссылка»).
+  String _playbackErrorKind(VideoPlayerValue value) {
+    final desc = (value.errorDescription ?? '').toLowerCase();
+    const codecMarkers = ['codec', 'unsupported', 'mediacodec', 'format'];
+    if (codecMarkers.any(desc.contains)) return 'unsupported';
+    return 'network';
   }
 
   void _onPlayerUpdate() {
     // BUG-004: слушатель — единственный источник обновлений хрома во время
     // воспроизведения (позиция слайдера, таймкод, иконка play/pause).
-    // Прежде setState делался только при ошибке — панель замирала и
-    // «оживала» лишь по тапу или при скрытии по таймеру.
     if (!mounted) return;
     final controller = _controller;
     if (controller == null) return;
-    if (controller.value.hasError) {
-      setState(() => _errorCode = 'network');
-      _savePosition();
+    final value = controller.value;
+    if (value.hasError) {
+      // Исправление: ошибка воспроизведения останавливает плеер — прежде
+      // ExoPlayer продолжал играть «за кадром» ошибки, а таймер сохранения
+      // тикал дальше; setState повторялся на каждый тик.
+      if (_errorCode == null) {
+        controller.pause();
+        _positionSaveTimer?.cancel();
+        setState(() => _errorCode = _playbackErrorKind(value));
+        _savePosition();
+      }
       return;
+    }
+    // Исправление: досмотренный до конца файл сбрасывает сохранённую
+    // позицию — прежде она «застревала» у конца и возобновлялась оттуда.
+    if (value.duration.inMilliseconds > 0 &&
+        value.position.inMilliseconds >= value.duration.inMilliseconds - 500) {
+      ref.read(playbackPositionStoreProvider).clear(_positionKey);
     }
     setState(() {});
   }
 
   Future<void> _savePosition() async {
     final controller = _controller;
-    if (controller == null || !controller.value.isInitialized) return;
+    if (controller == null ||
+        !controller.value.isInitialized ||
+        _errorCode != null) {
+      return;
+    }
     final position = controller.value.position.inMilliseconds;
     final duration = controller.value.duration.inMilliseconds;
-    if (position >= duration - 500) return; // досмотрено — не сохраняем
+    if (duration > 0 && position >= duration - 500) {
+      // Досмотрено — позиция не хранится, следующий откроется с начала.
+      await ref.read(playbackPositionStoreProvider).clear(_positionKey);
+      return;
+    }
     await ref.read(playbackPositionStoreProvider).save(_positionKey, position);
   }
 
@@ -221,17 +302,20 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
 
   void _toggleChrome() {
     setState(() => _showChrome = !_showChrome);
-    if (_showChrome) _armChromeTimer();
+    if (_showChrome) {
+      _armChromeTimer();
+    } else {
+      _chromeTimer?.cancel();
+    }
   }
 
   void _armChromeTimer() {
     _chromeTimer?.cancel();
-    final playing = _controller?.value.isPlaying ?? false;
-    if (!playing) return; // на паузе панели не прячутся
+    // Фидбек 2026-12-11: автоскрытие интерфейса через 4 секунды
+    // независимо от состояния паузы — повторный тап возвращает панели
+    // (теперь и по краям кадра: см. _seekZone с onTap).
     _chromeTimer = Timer(const Duration(seconds: 4), () {
-      if (mounted && (_controller?.value.isPlaying ?? false)) {
-        setState(() => _showChrome = false);
-      }
+      if (mounted) setState(() => _showChrome = false);
     });
   }
 
@@ -246,13 +330,27 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Исправление: уход приложения в фон ставит воспроизведение на паузу
+    // и сохраняет позицию (background playback у плеера нет). Только
+    // paused — при PiP (inactive) видео должно продолжать играть.
+    if (state != AppLifecycleState.paused) return;
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) return;
+    if (controller.value.isPlaying) {
+      controller.pause();
+      _savePosition();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _positionSaveTimer?.cancel();
     _chromeTimer?.cancel();
     _resumeTimer?.cancel();
     _savePosition();
-    _controller?.removeListener(_onPlayerUpdate);
-    _controller?.dispose();
+    _disposeController();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
     super.dispose();
@@ -281,6 +379,19 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
             _seekZone(s, forward: false),
             _seekZone(s, forward: true),
           ],
+          // Исправление: индикатор буферизации при сетевых стаках/перемотке
+          // — прежде показывался замороженный кадр. IgnorePointer: тапы
+          // проходят к кадру и seek-зонам.
+          if (initialized &&
+              (_controller?.value.isBuffering ?? false) &&
+              !_seekDrag.active)
+            const Positioned.fill(
+              child: IgnorePointer(
+                child: Center(
+                  child: CircularProgressIndicator(color: Colors.white),
+                ),
+              ),
+            ),
           // Хром по макету CloudBox: скрим + бар сверху, транспорт в
           // центре, плавающий док снизу. Тап по прозрачным зонам хрома
           // проходит к кадру — скрывается только по тапу/таймеру.
@@ -331,18 +442,24 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
         button: true,
         label: forward ? s.playerSeekForward10 : s.playerSeekBack10,
         child: GestureDetector(
+          // Исправление: одиночный тап по боковым третям тоже переключает
+          // хром — прежде opaque-детектор поглощал тап, и 2/3 экрана были
+          // «мёртвыми» для toggle, работал только двойной тап.
           behavior: HitTestBehavior.opaque,
+          onTap: _toggleChrome,
           onDoubleTap: () => _seekBy(forward ? 10 : -10),
         ),
       ),
     );
   }
 
-  /// Верхний хром (макет CloudBox): градиентный скрим 140 dp + бар
-  /// «назад · название и провайдер · размер · скачать · ещё».
+  /// Верхний хром (макет CloudBox): стеклянная панель бара «назад ·
+  /// название и провайдер · размер · скачать · ещё» поверх лёгкого
+  /// градиентного скрима (фидбек 2026-12-11: матовое стекло в плеере).
   Widget _topChrome(Strings s) {
     final scheme = Theme.of(context).colorScheme;
     final subtitle = _subtitle(s);
+    final glass = ref.watch(settingsControllerProvider);
     return SafeArea(
       bottom: false,
       child: SizedBox(
@@ -356,8 +473,8 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      Colors.black.withValues(alpha: 0.9),
-                      Colors.black.withValues(alpha: 0.5),
+                      Colors.black.withValues(alpha: 0.6),
+                      Colors.black.withValues(alpha: 0.3),
                       Colors.transparent,
                     ],
                   ),
@@ -365,74 +482,88 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
               ),
             ),
             Positioned(
-              left: 4,
-              right: 4,
+              left: 12,
+              right: 12,
               top: 4,
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: MaterialLocalizations.of(
-                      context,
-                    ).backButtonTooltip,
-                    icon: const Icon(Icons.arrow_back_outlined),
-                    color: scheme.onSurface,
-                    onPressed: () => Navigator.of(context).maybePop(),
-                  ),
-                  const SizedBox(width: Ds.s4),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          _item?.name ?? '',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(color: scheme.onSurface),
-                        ),
-                        if (subtitle != null)
+              child: GlassSurface(
+                // Стекло подчиняется настройкам (п.8): вкл/выкл + sigma/шум.
+                enabled: glass.glassEnabled,
+                sigma: glass.glassSigma,
+                noise: glass.glassNoise,
+                tintOpacity: 0.70,
+                radius: Ds.r24,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Ds.s4,
+                  vertical: Ds.s4,
+                ),
+                child: Row(
+                  children: [
+                    IconButton(
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).backButtonTooltip,
+                      icon: const Icon(Icons.arrow_back_outlined),
+                      color: scheme.onSurface,
+                      onPressed: () => Navigator.of(context).maybePop(),
+                    ),
+                    const SizedBox(width: Ds.s4),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
                           Text(
-                            subtitle,
+                            _item?.name ?? '',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                  fontFeatures: [FontFeature.tabularFigures()],
-                                ),
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(color: scheme.onSurface),
+                          ),
+                          if (subtitle != null)
+                            Text(
+                              subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                    fontFeatures: [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: Ds.s4),
+                    IconButton(
+                      tooltip: s.downloadFile,
+                      icon: const Icon(Icons.download_outlined),
+                      color: scheme.onSurface,
+                      onPressed: _download,
+                    ),
+                    // Тонкий выбор скорости (0.5–2×) — в меню «ещё»;
+                    // быстрое переключение — пилюля в доке.
+                    PopupMenuButton<double>(
+                      tooltip: s.playerMore,
+                      icon: const Icon(Icons.more_vert_outlined),
+                      color: scheme.onSurface,
+                      initialValue: _speed,
+                      onSelected: (speed) {
+                        setState(() => _speed = speed);
+                        _controller?.setPlaybackSpeed(speed);
+                        _armChromeTimer();
+                      },
+                      itemBuilder: (context) => [
+                        for (final speed in playerSpeeds)
+                          PopupMenuItem(
+                            value: speed,
+                            child: Text('${s.playerSpeed}: ${speed}x'),
                           ),
                       ],
                     ),
-                  ),
-                  const SizedBox(width: Ds.s4),
-                  IconButton(
-                    tooltip: s.downloadFile,
-                    icon: const Icon(Icons.download_outlined),
-                    color: scheme.onSurface,
-                    onPressed: _download,
-                  ),
-                  // Тонкий выбор скорости (0.5–2×) — в меню «ещё»;
-                  // быстрое переключение — пилюля в доке.
-                  PopupMenuButton<double>(
-                    tooltip: s.playerMore,
-                    icon: const Icon(Icons.more_vert_outlined),
-                    color: scheme.onSurface,
-                    initialValue: _speed,
-                    onSelected: (speed) {
-                      setState(() => _speed = speed);
-                      _controller?.setPlaybackSpeed(speed);
-                      _armChromeTimer();
-                    },
-                    itemBuilder: (context) => [
-                      for (final speed in playerSpeeds)
-                        PopupMenuItem(
-                          value: speed,
-                          child: Text('${s.playerSpeed}: ${speed}x'),
-                        ),
-                    ],
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ],
@@ -526,12 +657,13 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
     );
   }
 
-  /// Нижний хром (макет): градиентный скрим + плавающий док — слайдер,
-  /// mono-время, пилюля скорости, mute / PiP / полный экран.
+  /// Нижний хром (макет): градиентный скрим + плавающий СТЕКЛЯННЫЙ док —
+  /// слайдер, mono-время, пилюля скорости, mute / PiP / полный экран.
   Widget _bottomChrome(Strings s) {
     final controller = _controller;
     if (controller == null) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
+    final glass = ref.watch(settingsControllerProvider);
     final value = controller.value;
     final mono = Theme.of(context).textTheme.bodySmall?.copyWith(
       fontFamily: Ds.fontMono,
@@ -552,8 +684,8 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
                     begin: Alignment.bottomCenter,
                     end: Alignment.topCenter,
                     colors: [
-                      Colors.black.withValues(alpha: 0.95),
-                      Colors.black.withValues(alpha: 0.6),
+                      Colors.black.withValues(alpha: 0.7),
+                      Colors.black.withValues(alpha: 0.35),
                       Colors.transparent,
                     ],
                   ),
@@ -564,15 +696,14 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
               left: 12,
               right: 12,
               bottom: 16,
-              child: Container(
+              child: GlassSurface(
+                // Стекло подчиняется настройкам (п.8): вкл/выкл + sigma/шум.
+                enabled: glass.glassEnabled,
+                sigma: glass.glassSigma,
+                noise: glass.glassNoise,
+                tintOpacity: 0.70,
+                radius: Ds.r24,
                 padding: const EdgeInsets.all(Ds.s16),
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainer.withValues(alpha: 0.95),
-                  borderRadius: BorderRadius.circular(Ds.r24),
-                  border: Border.all(
-                    color: scheme.outlineVariant.withValues(alpha: 0.4),
-                  ),
-                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -872,10 +1003,8 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
       DeviceOrientation.landscapeLeft,
       DeviceOrientation.landscapeRight,
     ]);
-    if (mounted) {
-      // Выход из полноэкранного режима — системной кнопкой «назад»;
-      // dispose восстанавливает портрет и SystemUI.
-    }
+    // Выход из полноэкранного режима — системной кнопкой «назад»;
+    // dispose восстанавливает портрет и SystemUI.
   }
 
   (String, String) _errorText(String code, Strings s) => switch (code) {
