@@ -37,7 +37,8 @@ class MegaApi {
     Map<String, dynamic> action, {
     String? queryN,
   }) async {
-    final uri = Uri.parse('$_endpoint?id=$_sequence${queryN == null ? '' : '&n=$queryN'}');
+    final suffix = queryN == null ? '' : '&n=$queryN';
+    final uri = Uri.parse('$_endpoint?id=$_sequence$suffix');
     _sequence++;
     final response = await _client.postJson(uri, [action]);
     if (response.status != 200) {
