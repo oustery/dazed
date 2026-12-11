@@ -129,16 +129,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   controller.setUiFont(font);
                 },
               ),
-              // Фидбек п.7: вариант иконки приложения (activity-alias).
+              // Фидбек 2026-12-11: вариант иконки приложения — «Orbit» и
+              // «Prism» вместо прежних Onyx/Aurora/Sunset (activity-alias).
               _SegmentRow(
                 icon: Icons.apps_outlined,
                 title: s.iconLabel,
                 subtitle: s.iconHint,
                 segments: [
                   DazedSegment(AppIconVariant.dazed, s.iconDefault),
-                  const DazedSegment(AppIconVariant.onyx, 'Onyx'),
-                  const DazedSegment(AppIconVariant.aurora, 'Aurora'),
-                  const DazedSegment(AppIconVariant.sunset, 'Sunset'),
+                  const DazedSegment(AppIconVariant.orbit, 'Orbit'),
+                  const DazedSegment(AppIconVariant.prism, 'Prism'),
                 ],
                 selected: settings.appIcon,
                 onChanged: (variant) {
@@ -468,54 +468,65 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   ) async {
     final controller = ref.read(settingsControllerProvider.notifier);
     final messenger = ScaffoldMessenger.of(context);
+    // Фидбек 2026-12-11: bottom sheet в матовом стекле (tint 90% — правило
+    // «sheet» из frosted_glass.dart), параметры стекла из настроек.
+    final glass = ref.read(settingsControllerProvider);
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      builder: (sheetContext) => Padding(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              s.saveLocationTitle,
-              style: Theme.of(sheetContext).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              s.saveLocationHint,
-              style: Theme.of(sheetContext).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => GlassSurface(
+        enabled: glass.glassEnabled,
+        sigma: glass.glassSigma,
+        noise: glass.glassNoise,
+        radius: 28,
+        tintOpacity: 0.90,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                s.saveLocationTitle,
+                style: Theme.of(sheetContext).textTheme.titleMedium,
               ),
-            ),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              icon: const Icon(Icons.folder_open_outlined),
-              label: Text(s.saveLocationPick),
-              onPressed: () async {
-                Navigator.of(sheetContext).pop();
-                final uri = await DazedPlatform.pickDownloadDir();
-                if (uri == null || uri.isEmpty) {
+              const SizedBox(height: 8),
+              Text(
+                s.saveLocationHint,
+                style: Theme.of(sheetContext).textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                icon: const Icon(Icons.folder_open_outlined),
+                label: Text(s.saveLocationPick),
+                onPressed: () async {
+                  Navigator.of(sheetContext).pop();
+                  final uri = await DazedPlatform.pickDownloadDir();
+                  if (uri == null || uri.isEmpty) {
+                    messenger.showSnackBar(
+                      SnackBar(content: Text(s.saveLocationSetFail)),
+                    );
+                    return;
+                  }
+                  controller.setDownloadTreeUri(uri);
                   messenger.showSnackBar(
-                    SnackBar(content: Text(s.saveLocationSetFail)),
+                    SnackBar(content: Text(s.saveLocationSet)),
                   );
-                  return;
-                }
-                controller.setDownloadTreeUri(uri);
-                messenger.showSnackBar(
-                  SnackBar(content: Text(s.saveLocationSet)),
-                );
-              },
-            ),
-            const SizedBox(height: 8),
-            TextButton(
-              onPressed: () {
-                Navigator.of(sheetContext).pop();
-                controller.setDownloadTreeUri(null);
-              },
-              child: Text(s.saveLocationReset),
-            ),
-          ],
+                },
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: () {
+                  Navigator.of(sheetContext).pop();
+                  controller.setDownloadTreeUri(null);
+                },
+                child: Text(s.saveLocationReset),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -335,6 +335,9 @@ const Map<String, String> kStringsRu = {
   'updateFailed':
       'Не удалось проверить обновления (нет сети или GitHub недоступен)',
   'updateDownloading': 'Скачиваем обновление…',
+  // Фидбек 2026-12-11: подробный прогресс загрузки APK.
+  'updateProgressOf': 'Получено {r} из {t}',
+  'updateProgressEta': 'Осталось ~{t}',
   'updateInstallPermission': 'Нужно разрешение на установку',
   'updateInstallPermissionDesc':
       'Android требует явно разрешить установку из Dazed. Это системная настройка для приложения, не вход в аккаунт.',
@@ -400,6 +403,10 @@ const Map<String, String> kStringsRu = {
   'unitMb': 'МБ',
   'unitGb': 'ГБ',
   'unitTb': 'ТБ',
+  // Единицы оценки оставшегося времени загрузки (updateProgressEta).
+  'unitEtaSec': 'с',
+  'unitEtaMin': 'мин',
+  'unitEtaHour': 'ч',
   'perSecond': '/с',
 };
 
@@ -728,6 +735,9 @@ const Map<String, String> kStringsEn = {
   'updateChecking': 'Checking for updates…',
   'updateFailed': 'Could not check updates (no network or GitHub unavailable)',
   'updateDownloading': 'Downloading the update…',
+  // Фидбек 2026-12-11: подробный прогресс загрузки APK.
+  'updateProgressOf': 'Received {r} of {t}',
+  'updateProgressEta': '~{t} left',
   'updateInstallPermission': 'Install permission required',
   'updateInstallPermissionDesc':
       'Android requires explicitly allowing installation from Dazed. It is a system setting for the app, not an account login.',
@@ -791,6 +801,9 @@ const Map<String, String> kStringsEn = {
   'unitMb': 'MB',
   'unitGb': 'GB',
   'unitTb': 'TB',
+  'unitEtaSec': 's',
+  'unitEtaMin': 'min',
+  'unitEtaHour': 'h',
   'perSecond': '/s',
 };
 

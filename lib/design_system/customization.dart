@@ -33,9 +33,11 @@ extension UiFontX on UiFont {
   };
 }
 
-/// Вариант иконки приложения: монограмма «D» с кольцом на подложке
-/// разного цвета (activity-alias, смена через платформенный канал).
-enum AppIconVariant { dazed, onyx, aurora, sunset }
+/// Вариант иконки приложения (activity-alias, смена через платформенный
+/// канал): «Стандарт» — монограмма «D»; фидбек 2026-12-11 — «Orbit»
+/// (плей-кнопка на орбите ссылки) и «Prism» (стеклянная призма) вместо
+/// прежних Onyx/Aurora/Sunset.
+enum AppIconVariant { dazed, orbit, prism }
 
 extension AppIconVariantX on AppIconVariant {
   /// Идентификатор, передаваемый в платформенный канал
@@ -45,23 +47,20 @@ extension AppIconVariantX on AppIconVariant {
   /// Основной цвет подложки варианта — для предпросмотра во Flutter.
   String get backgroundHex => switch (this) {
     AppIconVariant.dazed => '#2A2E45',
-    AppIconVariant.onyx => '#1A2330',
-    AppIconVariant.aurora => '#231A4A',
-    AppIconVariant.sunset => '#2E1C12',
+    AppIconVariant.orbit => '#1B1C26',
+    AppIconVariant.prism => '#0D0E17',
   };
 
   /// Цвет глифа и кольца.
   String get foregroundHex => switch (this) {
     AppIconVariant.dazed => '#C3C3EE',
-    AppIconVariant.onyx => '#F2F4F8',
-    AppIconVariant.aurora => '#9AA6FF',
-    AppIconVariant.sunset => '#EFA96E',
+    AppIconVariant.orbit => '#A9ACF0',
+    AppIconVariant.prism => '#B9BFF0',
   };
 
   static AppIconVariant decode(String? v) => switch (v) {
-    'onyx' => AppIconVariant.onyx,
-    'aurora' => AppIconVariant.aurora,
-    'sunset' => AppIconVariant.sunset,
+    'orbit' => AppIconVariant.orbit,
+    'prism' => AppIconVariant.prism,
     _ => AppIconVariant.dazed,
   };
 }

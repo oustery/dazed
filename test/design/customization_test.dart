@@ -21,7 +21,11 @@ void main() {
 
   test('AppIconVariant: decode и стабильные id', () {
     expect(AppIconVariantX.decode(null), AppIconVariant.dazed);
-    expect(AppIconVariantX.decode('aurora'), AppIconVariant.aurora);
+    expect(AppIconVariantX.decode('orbit'), AppIconVariant.orbit);
+    expect(AppIconVariantX.decode('prism'), AppIconVariant.prism);
+    // Прежние варианты (onyx/aurora/sunset) декодируются в стандарт —
+    // их ресурсов больше нет, пользовательский выбор сбрасывается.
+    expect(AppIconVariantX.decode('aurora'), AppIconVariant.dazed);
     expect(AppIconVariantX.decode('x'), AppIconVariant.dazed);
     for (final v in AppIconVariant.values) {
       expect(v.id, isNotEmpty);

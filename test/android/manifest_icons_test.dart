@@ -2,7 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// Фидбек 2026-12-10 (п.7): альтернативные иконки — инварианты манифеста.
+/// Фидбек 2026-12-11: альтернативные иконки («Orbit» и «Prism» вместо
+/// прежних Onyx/Aurora/Sunset) — инварианты манифеста.
 /// (Паттерн BUG-003: XML-ресурсы Android проверяются тестом до CI.)
 void main() {
   final manifest = File(
@@ -10,11 +11,7 @@ void main() {
   ).readAsStringSync();
 
   test('каждый вариант иконки — activity-alias с launcher-фильтром', () {
-    for (final name in [
-      'MainActivityIconOnyx',
-      'MainActivityIconAurora',
-      'MainActivityIconSunset',
-    ]) {
+    for (final name in ['MainActivityIconOrbit', 'MainActivityIconPrism']) {
       expect(manifest, contains('android:name=".$name"'));
       final aliasStart = manifest.indexOf('android:name=".$name"');
       final aliasBlock = manifest.substring(
@@ -34,7 +31,7 @@ void main() {
     final aliasEntries = RegExp(
       r'<activity-alias[\s\S]*?</activity-alias>',
     ).allMatches(manifest);
-    expect(aliasEntries.length, 3);
+    expect(aliasEntries.length, 2);
     for (final m in aliasEntries) {
       expect(
         m.group(0),
@@ -52,12 +49,10 @@ void main() {
     expect(
       icons,
       containsAll([
-        'ic_launcher_onyx',
-        'ic_launcher_onyx_round',
-        'ic_launcher_aurora',
-        'ic_launcher_aurora_round',
-        'ic_launcher_sunset',
-        'ic_launcher_sunset_round',
+        'ic_launcher_orbit',
+        'ic_launcher_orbit_round',
+        'ic_launcher_prism',
+        'ic_launcher_prism_round',
       ]),
     );
     for (final icon in icons) {
@@ -65,6 +60,25 @@ void main() {
       final png = File('android/app/src/main/res/mipmap-xxxhdpi/$icon.png');
       final exists = xml.existsSync() || png.existsSync();
       expect(exists, isTrue, reason: 'ресурс $icon должен существовать');
+    }
+  });
+
+  test('ресурсы прежних вариантов удалены (нет следов onyx/aurora/sunset)', () {
+    for (final dir in [
+      'android/app/src/main/res/mipmap-xxxhdpi',
+      'android/app/src/main/res/mipmap-anydpi-v26',
+      'android/app/src/main/res/drawable-nodpi',
+    ]) {
+      for (final f in Directory(dir).listSync()) {
+        final name = f.path.split('/').last;
+        expect(
+          name,
+          isNot(
+            anyOf(contains('onyx'), contains('aurora'), contains('sunset')),
+          ),
+          reason: 'ресурс прежнего варианта $name должен быть удалён',
+        );
+      }
     }
   });
 }

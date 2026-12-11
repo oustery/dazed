@@ -182,6 +182,39 @@ class GlassSurface extends StatelessWidget {
   }
 }
 
+/// Диалог в контейнере матового стекла (фидбек 2026-12-11: стекло
+/// «повсеместно, где уместно»). Тайлинг — как у sheet: tint 90%.
+/// При выключенном стекле [GlassSurface] даёт сплошную поверхность той
+/// же геометрии; high-contrast обрабатывается внутри [FrostedGlass].
+/// Параметры стекла (enabled/sigma/noise) вызывающий берёт из настроек.
+Future<T?> showGlassDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool enabled = false,
+  double sigma = 20,
+  double noise = 0,
+  bool barrierDismissible = true,
+}) {
+  return showDialog<T>(
+    context: context,
+    barrierDismissible: barrierDismissible,
+    builder: (dialogContext) => Dialog(
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      shadowColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
+      child: GlassSurface(
+        enabled: enabled,
+        sigma: sigma,
+        noise: noise,
+        radius: 28,
+        tintOpacity: 0.90,
+        child: builder(dialogContext),
+      ),
+    ),
+  );
+}
+
 /// Появление/скрытие стеклянных панелей (раздел 6.7: «пружина 200 мс,
 /// fade + slide 16 dp»). Отдельный виджет, потому что BackdropFilter
 /// нельзя прятать через Opacity(0) — нулевая прозрачность всё равно

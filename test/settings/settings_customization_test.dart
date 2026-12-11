@@ -72,18 +72,18 @@ void main() {
       // Фидбек п.7 (исправление): метод асинхронный, результат —
       // «применила ли платформа вариант». В тестовой среде канал
       // отсутствует: MissingPluginException → false, но выбор сохранён.
-      final applied = await controller.setAppIcon(AppIconVariant.sunset);
+      final applied = await controller.setAppIcon(AppIconVariant.prism);
       expect(applied, isFalse);
       expect(
         container.read(settingsControllerProvider).appIcon,
-        AppIconVariant.sunset,
+        AppIconVariant.prism,
       );
 
-      final restored = await makeContainer(initial: {'ui.appIcon': 'sunset'});
+      final restored = await makeContainer(initial: {'ui.appIcon': 'prism'});
       addTearDown(restored.dispose);
       expect(
         restored.read(settingsControllerProvider).appIcon,
-        AppIconVariant.sunset,
+        AppIconVariant.prism,
         reason: 'выбор применяется заново при старте после обновления',
       );
     },
@@ -107,14 +107,14 @@ void main() {
       final container = await makeContainer();
       addTearDown(container.dispose);
       final controller = container.read(settingsControllerProvider.notifier);
-      final applied = await controller.setAppIcon(AppIconVariant.aurora);
+      final applied = await controller.setAppIcon(AppIconVariant.orbit);
       expect(applied, isTrue);
       expect(
         container.read(settingsControllerProvider).appIcon,
-        AppIconVariant.aurora,
+        AppIconVariant.orbit,
       );
       expect(invoked, [
-        'setAppIcon:aurora',
+        'setAppIcon:orbit',
       ], reason: 'в канал уходит id варианта для applyLauncherIcon');
     },
   );
