@@ -105,7 +105,10 @@ const Map<String, String> kStringsRu = {
   'iconLabel': 'Иконка приложения',
   'iconDefault': 'Стандарт',
   'iconHint':
-      'Новый значок появится в лаунчере через несколько секунд; иногда нужен перезапуск лаунчера',
+      'После выбора приложение перезапустится — лаунчер сразу покажет новый значок',
+  'iconAppliedRestart': 'Иконка применена — приложение перезапускается',
+  'iconApplyFailed':
+      'Иконку применить не удалось — выбор сохранён и применится при следующем запуске',
   'glassLabel': 'Матовое шумовое стекло',
   'glassDesc': 'Размытие фона панелей с текстурой «иней» (плеер, шапка, листы)',
   'glassSigma': 'Сила размытия',
@@ -502,7 +505,10 @@ const Map<String, String> kStringsEn = {
   'iconLabel': 'App icon',
   'iconDefault': 'Default',
   'iconHint':
-      'The new icon appears in the launcher within seconds; a launcher restart may be needed',
+      'After you pick an option the app restarts, so the launcher shows the new icon right away',
+  'iconAppliedRestart': 'Icon applied — restarting the app',
+  'iconApplyFailed':
+      'Could not apply the icon — the choice is saved and will apply on next launch',
   'glassLabel': 'Frosted noise glass',
   'glassDesc':
       'Background blur for panels with a frost texture (player, header, sheets)',

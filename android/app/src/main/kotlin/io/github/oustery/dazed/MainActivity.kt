@@ -4,11 +4,14 @@ import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.app.PictureInPictureParams
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Rational
 import android.provider.DocumentsContract
 import android.provider.Settings
@@ -43,6 +46,7 @@ class MainActivity : FlutterActivity() {
         private const val TREE_REQUEST_CODE = 4203
         private const val DOWNLOAD_CHANNEL_ID = "downloads"
         private const val DOWNLOAD_NOTIF_ID = 4301
+        private const val RESTART_DELAY_MS = 250L
     }
 
     private var notifResult: MethodChannel.Result? = null
@@ -286,6 +290,22 @@ class MainActivity : FlutterActivity() {
                         val mime = call.argument<String>("mime") ?: "application/octet-stream"
                         result.success(copyToDownloadDir(path, treeUri, fileName, mime))
                     }
+                    // Фидбек п.7 (исправление): applyLauncherIcon не был
+                    // реализован на платформе — канал отвечал
+                    // notImplemented, выбор сохранялся в настройках, но
+                    // activity-alias никогда не переключались и иконка
+                    // в лаунчере не менялась.
+                    "setAppIcon" -> {
+                        val id = call.argument<String>("id") ?: ""
+                        result.success(applyLauncherIcon(id))
+                    }
+                    // Фидбек п.7: управляемый перезапуск после смены иконки —
+                    // лаунчер гарантированно перерисовывает значок при новом
+                    // запуске задачи.
+                    "restartApp" -> {
+                        scheduleRelaunch()
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -405,6 +425,88 @@ class MainActivity : FlutterActivity() {
         }
     } catch (e: Exception) {
         false
+    }
+
+    /// Фидбек п.7: переключение launcher-компонента (activity-alias).
+    /// Включается ровно один компонент: либо .MainActivity (вариант
+    /// «dazed»), либо алиас выбранного варианта; остальные — выключаются.
+    /// DONT_KILL_APP обязателен: системная смена enabled-состояния иначе
+    /// убивает процесс до доставки результата канала; перезапуск выполняет
+    /// Dart после ответа ([scheduleRelaunch]).
+    ///
+    /// Возвращает true, если вариант валиден и состояние применено (в т.ч.
+    /// когда компонент уже в целевом состоянии — вызов идемпотентен, это
+    /// нужно для повторного применения при старте, app.dart).
+    private fun applyLauncherIcon(id: String): Boolean = try {
+        val aliases = mapOf(
+            "onyx" to "io.github.oustery.dazed.MainActivityIconOnyx",
+            "aurora" to "io.github.oustery.dazed.MainActivityIconAurora",
+            "sunset" to "io.github.oustery.dazed.MainActivityIconSunset",
+        )
+        val target = aliases[id]
+        if (target == null && id != "dazed") {
+            // Неизвестный вариант — недоверенные данные канала не применяются.
+            false
+        } else {
+            val enableActivity = target == null
+            val activity = ComponentName(this, "$packageName.MainActivity")
+            if ((packageManager.getComponentEnabledSetting(activity) ==
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED) != enableActivity
+            ) {
+                packageManager.setComponentEnabledSetting(
+                    activity,
+                    if (enableActivity) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                    else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP
+                )
+            }
+            // Целевой алиас включается ДО отключения .MainActivity: хотя бы
+            // один launcher-компонент включён в любой момент.
+            for ((_, alias) in aliases) {
+                val cn = ComponentName(this, alias)
+                val shouldBeEnabled = alias == target
+                val isEnabled = packageManager.getComponentEnabledSetting(cn) ==
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                if (isEnabled != shouldBeEnabled) {
+                    packageManager.setComponentEnabledSetting(
+                        cn,
+                        if (shouldBeEnabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                        else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                        PackageManager.DONT_KILL_APP
+                    )
+                }
+            }
+            true
+        }
+    } catch (e: Exception) {
+        false
+    }
+
+    /// Управляемый перезапуск: через короткую задержку запускается
+    /// launcher-intent, затем процесс завершается. AlarmManager не
+    /// используется: на Android 12+ setExact требует
+    /// SCHEDULE_EXACT_ALARM; main-looper колбэк живёт до exit(0).
+    private fun scheduleRelaunch() {
+        val launch = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+            )
+        } ?: return
+        Handler(Looper.getMainLooper()).postDelayed(
+            {
+                try {
+                    applicationContext.startActivity(launch)
+                } catch (_: Exception) {
+                    // Перезапуск не удался — пользователь откроет приложение
+                    // сам; иконка всё равно применена.
+                }
+                finishAffinity()
+                Runtime.getRuntime().exit(0)
+            },
+            RESTART_DELAY_MS
+        )
     }
 }
 

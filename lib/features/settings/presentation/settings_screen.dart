@@ -143,7 +143,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 selected: settings.appIcon,
                 onChanged: (variant) {
                   HapticFeedback.selectionClick();
-                  controller.setAppIcon(variant);
+                  _changeAppIcon(context, s, variant);
                 },
               ),
               // Фидбек п.8: тема «матовое шумовое стекло» — вкл/выкл,
@@ -404,6 +404,34 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   /// Волна 2 (аудит): необратимая очистка кеша — с подтверждением.
+  /// Фидбек п.7 (исправление): выбор сохраняется, платформа переключает
+  /// activity-alias; при успехе приложение перезапускается — лаунчер
+  /// гарантированно показывает выбранный значок (раньше канал отвечал
+  /// notImplemented и иконка не менялась вовсе). При сбое выбор остаётся
+  /// сохранённым и применяется при следующем старте (app.dart).
+  Future<void> _changeAppIcon(
+    BuildContext context,
+    Strings s,
+    AppIconVariant variant,
+  ) async {
+    // Messenger захватывается до async-разрыва (use_build_context).
+    final messenger = ScaffoldMessenger.of(context);
+    final applied = await ref
+        .read(settingsControllerProvider.notifier)
+        .setAppIcon(variant);
+    if (!mounted) return;
+    if (!applied) {
+      messenger.showSnackBar(SnackBar(content: Text(s.iconApplyFailed)));
+      return;
+    }
+    messenger.showSnackBar(SnackBar(content: Text(s.iconAppliedRestart)));
+    // Снекбар успевает отрисоваться, затем платформа перезапускает процесс
+    // (main-looper колбэк в MainActivity.scheduleRelaunch).
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    if (!mounted) return;
+    await DazedPlatform.restartApp();
+  }
+
   Future<void> _confirmClearCache(BuildContext context, Strings s) async {
     // Messenger захватывается до async-разрыва (use_build_context).
     final messenger = ScaffoldMessenger.of(context);

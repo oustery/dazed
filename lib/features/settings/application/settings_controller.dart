@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 // R-12: material.dart де-факто заменяется material_ui —
@@ -229,13 +228,15 @@ class SettingsController extends Notifier<SettingsState> {
   }
 
   /// Фидбек п.7: вариант иконки приложения. Выбор сохраняется локально,
-  /// переключение activity-alias выполняет платформенный канал; после
-  /// обновления приложения выбор применяется заново при старте (app.dart),
-  /// потому что манифест сбрасывает enabled-состояние алиасов.
-  void setAppIcon(AppIconVariant variant) {
+  /// платформенный канал переключает activity-alias. Возвращает true, если
+  /// платформа применила вариант (или он уже действует), false — канал
+  /// недоступен (тесты/сбой): выбор остаётся сохранённым и применяется
+  /// при следующем старте (app.dart). Экран по true предлагает перезапуск —
+  /// лаунчер гарантированно показывает выбранный значок.
+  Future<bool> setAppIcon(AppIconVariant variant) async {
     _prefs.setString('ui.appIcon', variant.name);
     state = state.copyWith(appIcon: variant);
-    unawaited(DazedPlatform.setAppIcon(variant));
+    return DazedPlatform.setAppIcon(variant);
   }
 
   /// Фидбек п.8: переключатель и параметры стекла. Диапазоны совпадают

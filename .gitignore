@@ -1,0 +1,7 @@
+# Flutter/Dart артефакты сборки и тестов — в репозитории только исходники.
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+coverage/

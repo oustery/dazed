@@ -85,6 +85,8 @@ mixin StringsKeysMixin {
   String get iconLabel => get('iconLabel');
   String get iconDefault => get('iconDefault');
   String get iconHint => get('iconHint');
+  String get iconAppliedRestart => get('iconAppliedRestart');
+  String get iconApplyFailed => get('iconApplyFailed');
   String get glassLabel => get('glassLabel');
   String get glassDesc => get('glassDesc');
   String get glassSigma => get('glassSigma');
