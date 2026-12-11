@@ -29,7 +29,7 @@ class MegaProvider extends CloudProvider {
 
   final MegaApi _api;
 
-  /// Кэш листингов папок: ключ = publicId ('<хендл>#<shareKey>').
+  /// Кэш листингов папок: ключ = publicId (`хендл#shareKey`).
   final Map<String, _FolderCache> _folderCaches = {};
 
   /// Метаданные корневых файлов: ключ = publicId.
