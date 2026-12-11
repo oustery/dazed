@@ -102,7 +102,14 @@
     "metaspace",
     "unmute",
     "nodpi",
-    "armv7"
+    "armv7",
+    "meganz",
+    "webclient",
+    "eargs",
+    "decryptor",
+    "keystream",
+    "filekey",
+    "fldr"
   ],
   "ignorePaths": [
     "build/**",

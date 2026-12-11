@@ -257,6 +257,8 @@ class YandexDiskProvider implements CloudProvider {
   @override
   Stream<List<int>> transformDownload(
     ResolvedLink link,
-    Stream<List<int>> raw,
-  ) => raw;
+    Stream<List<int>> raw, {
+    int byteOffset = 0,
+    String? identity,
+  }) => raw;
 }

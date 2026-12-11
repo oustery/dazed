@@ -264,10 +264,14 @@ class DownloadEngine {
         );
         try {
           // Расшифровка на лету (Mega): обёртка провайдера; обычные
-          // провайдеры возвращают поток без изменений.
+          // провайдеры возвращают поток без изменений. byteOffset —
+          // позиция продолжения при докачке (CTR-счётчик Mega),
+          // identity — узел папки (ключи Mega из кэша листинга).
           await for (final chunk in provider.transformDownload(
             link,
             response.stream,
+            byteOffset: status == 206 ? received : 0,
+            identity: task.identity,
           )) {
             if (isCancelRequested()) {
               await sink.flush();
