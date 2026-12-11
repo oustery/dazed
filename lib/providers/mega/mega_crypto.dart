@@ -237,16 +237,23 @@ class _StreamDecryptor {
   late final bool _macActive;
   late int _pos; // позиция от начала файла (обработанных байт)
   late int _nextBoundary;
-  late int _increment;
+  int _chunkIndex = 0; // номер следующего чанка (размер = (i+1)*128K, cap 1M)
   late Uint8List _macState; // 16 байт
   int _blockIndex = 0;
+
+  /// Размер чанка по индексу: 128K, 256K, 384K, … cap 1M
+  /// (официальный клиент: `pos += min(i++, 8) << 17`).
+  static int _chunkSize(int index) {
+    final i = index + 1;
+    return (i > 8 ? 8 : i) * 131072;
+  }
 
   void _initMac() {
     _macState = Uint8List.fromList([...nonce, ...nonce]);
     _chunkMacs.clear();
     _pos = 0;
-    _increment = 131072;
-    _nextBoundary = 131072;
+    _chunkIndex = 0;
+    _nextBoundary = _chunkSize(0);
     _macActive = true;
   }
 
@@ -339,10 +346,8 @@ class _StreamDecryptor {
   void _pushChunkMac() {
     _chunkMacs.add(Uint8List.fromList(_macState));
     _macState = Uint8List.fromList([...nonce, ...nonce]);
-    _nextBoundary += _increment;
-    if (_increment < 1048576) {
-      _increment += 131072;
-    }
+    _chunkIndex++;
+    _nextBoundary += _chunkSize(_chunkIndex);
   }
 
   Future<void> _finish(StreamController<List<int>> controller) async {
@@ -376,18 +381,17 @@ class _StreamDecryptor {
     }
     if (_macActive && expectedMac != null) {
       final condensed = _condenseMacs();
-      final m01 =
-          (condensed[0] << 24 |
-              condensed[1] << 16 |
-              condensed[2] << 8 |
-              condensed[3]) &
+      // Официальный клиент (verifyIntegrity): key[6] == mac[0]^mac[1],
+      // key[7] == mac[2]^mac[3] — слова condensed MAC сравниваются
+      // попарно XOR-ом.
+      int word(int i) =>
+          (condensed[i] << 24 |
+              condensed[i + 1] << 16 |
+              condensed[i + 2] << 8 |
+              condensed[i + 3]) &
           0xFFFFFFFF;
-      final m23 =
-          (condensed[4] << 24 |
-              condensed[5] << 16 |
-              condensed[6] << 8 |
-              condensed[7]) &
-          0xFFFFFFFF;
+      final m01 = word(0) ^ word(4);
+      final m23 = word(8) ^ word(12);
       final expected = _expectedWords();
       if (m01 != expected[0] || m23 != expected[1]) {
         throw const IntegrityError('mega-mac-mismatch');
