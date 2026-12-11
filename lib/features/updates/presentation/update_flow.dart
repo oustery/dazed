@@ -94,9 +94,21 @@ Future<void> _offerUpdate(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('${s.versionLabel}: ${available.versionName}'),
-            Text(
-              '${s.updateSize}: ${formatUpdateSize(available.apk.sizeBytes)}',
+            // Фидбек 2026-12-11: версия и размер — M3-бейджи (стадион,
+            // secondaryContainer) вместо строк текста.
+            Wrap(
+              spacing: Ds.s8,
+              runSpacing: Ds.s4,
+              children: [
+                _UpdateInfoChip(
+                  icon: Icons.new_releases_outlined,
+                  label: available.versionName,
+                ),
+                _UpdateInfoChip(
+                  icon: Icons.data_usage_outlined,
+                  label: formatUpdateSize(available.apk.sizeBytes),
+                ),
+              ],
             ),
             if (available.manifest.notes.isNotEmpty) ...[
               const SizedBox(height: Ds.s12),
@@ -105,10 +117,11 @@ Future<void> _offerUpdate(
                 style: Theme.of(context).textTheme.titleSmall,
               ),
               const SizedBox(height: Ds.s4),
-              // Фидбек 2026-12-10: примечания рендерятся стилями
-              // (заголовки/буллеты/жирные фрагменты) вместо сырого
-              // markdown в plain Text — источник жалобы на «кодировку».
-              ReleaseNotesView(notes: available.manifest.notes),
+              // Фидбек 2026-12-11: примечания — раскрывающееся меню секций
+              // в стилистике Material 3 приложения (первая раскрыта);
+              // markdown рендерится стилями — источник прежней жалобы на
+              // «кодировку» (сырой markdown в plain Text) закрыт полностью.
+              ReleaseNotesPanel(notes: available.manifest.notes),
             ],
           ],
         ),
@@ -212,4 +225,38 @@ Future<void> runStartupUpdateCheck(BuildContext context, WidgetRef ref) async {
   if (!settings.autoUpdateCheck) return;
   if (!context.mounted) return;
   await runUpdateCheck(context, ref, force: false);
+}
+
+/// M3-бейдж диалога обновления: стадион на secondaryContainer с иконкой.
+/// Версия и размер занимают одну строку и не сливаются с примечаниями.
+class _UpdateInfoChip extends StatelessWidget {
+  const _UpdateInfoChip({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: Ds.s12, vertical: Ds.s4),
+      decoration: ShapeDecoration(
+        color: scheme.secondaryContainer.withValues(alpha: 0.6),
+        shape: const StadiumBorder(),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: Ds.s16, color: scheme.onSecondaryContainer),
+          const SizedBox(width: Ds.s4),
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              color: scheme.onSecondaryContainer,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

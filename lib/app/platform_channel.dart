@@ -32,6 +32,19 @@ class DazedPlatform {
     }
   }
 
+  /// Фидбек п.7 (исправление): управляемый перезапуск приложения после
+  /// смены иконки — лаунчер гарантированно перерисовывает значок при новом
+  /// запуске. На не-Android среде вызов безопасно игнорируется.
+  static Future<void> restartApp() async {
+    try {
+      await _channel.invokeMethod<void>('restartApp');
+    } on Exception {
+      // MissingPluginException/PlatformException в тестах или при сбое
+      // платформы: пользователь остаётся в приложении, иконка применится
+      // при следующем ручном запуске.
+    }
+  }
+
   /// Поток ссылок, приходящих извне: системное «Поделиться» (ACTION_SEND,
   /// текст) и открытие ссылки (ACTION_VIEW http/https).
   static Stream<String> incomingLinks() {

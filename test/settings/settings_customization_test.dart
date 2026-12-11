@@ -1,6 +1,8 @@
 import 'package:dazed/app/app.dart';
+import 'package:dazed/app/platform_channel.dart';
 import 'package:dazed/design_system/customization.dart';
 import 'package:dazed/features/settings/application/settings_controller.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -62,14 +64,20 @@ void main() {
   );
 
   test(
-    'setAppIcon: выбор сохраняется даже без платформенного канала',
+    'setAppIcon: выбор сохраняется даже без платформенного канала (false)',
     () async {
       final container = await makeContainer();
       addTearDown(container.dispose);
       final controller = container.read(settingsControllerProvider.notifier);
-      controller.setAppIcon(AppIconVariant.sunset);
-      final state = container.read(settingsControllerProvider);
-      expect(state.appIcon, AppIconVariant.sunset);
+      // Фидбек п.7 (исправление): метод асинхронный, результат —
+      // «применила ли платформа вариант». В тестовой среде канал
+      // отсутствует: MissingPluginException → false, но выбор сохранён.
+      final applied = await controller.setAppIcon(AppIconVariant.sunset);
+      expect(applied, isFalse);
+      expect(
+        container.read(settingsControllerProvider).appIcon,
+        AppIconVariant.sunset,
+      );
 
       final restored = await makeContainer(initial: {'ui.appIcon': 'sunset'});
       addTearDown(restored.dispose);
@@ -78,6 +86,58 @@ void main() {
         AppIconVariant.sunset,
         reason: 'выбор применяется заново при старте после обновления',
       );
+    },
+  );
+
+  test(
+    'setAppIcon: платформа применила вариант (true) и получила id',
+    () async {
+      const channel = MethodChannel('dazed/platform');
+      final invoked = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            invoked.add('${call.method}:${call.arguments['id']}');
+            return true;
+          });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+      });
+
+      final container = await makeContainer();
+      addTearDown(container.dispose);
+      final controller = container.read(settingsControllerProvider.notifier);
+      final applied = await controller.setAppIcon(AppIconVariant.aurora);
+      expect(applied, isTrue);
+      expect(
+        container.read(settingsControllerProvider).appIcon,
+        AppIconVariant.aurora,
+      );
+      expect(invoked, [
+        'setAppIcon:aurora',
+      ], reason: 'в канал уходит id варианта для applyLauncherIcon');
+    },
+  );
+
+  test(
+    'DazedPlatform.restartApp: вызов канала выполняется без исключений',
+    () async {
+      const channel = MethodChannel('dazed/platform');
+      final invoked = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            invoked.add(call.method);
+            return null;
+          });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+      });
+
+      await DazedPlatform.restartApp();
+      expect(invoked, [
+        'restartApp',
+      ], reason: 'после успешной смены иконки экран вызывает перезапуск');
     },
   );
 
