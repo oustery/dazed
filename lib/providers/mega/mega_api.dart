@@ -90,10 +90,12 @@ class MegaApi {
   /// Листинг публичной папки: a:'f', c:1, ca:1, r:1, query n=<хендл
   /// папки>. Возвращает дерево узлов (r:1 — рекурсивно).
   Future<List<MegaNode>> folderListing(String folderHandle) async {
-    final payload = await command(
-      {'a': 'f', 'c': 1, 'ca': 1, 'r': 1},
-      queryN: folderHandle,
-    );
+    final payload = await command({
+      'a': 'f',
+      'c': 1,
+      'ca': 1,
+      'r': 1,
+    }, queryN: folderHandle);
     final nodes = payload['f'];
     if (nodes is! List) {
       throw const ProviderChangedError('mega-listing-shape');
@@ -109,17 +111,19 @@ class MegaApi {
       final k = raw['k'] as String?;
       // k: '<владелец>:<ключ>'; у корня шаринга ключа может не быть.
       final keyPart = k == null || !k.contains(':') ? null : k.split(':')[1];
-      result.add(MegaNode(
-        handle: handle,
-        isFile: kind == 0,
-        parent: raw['p'] as String?,
-        sizeBytes: raw['s'] is int ? raw['s'] as int : null,
-        modified: raw['ts'] is int
-            ? DateTime.fromMillisecondsSinceEpoch(raw['ts'] as int * 1000)
-            : null,
-        keyB64: keyPart,
-        attrB64: raw['a'] as String?,
-      ));
+      result.add(
+        MegaNode(
+          handle: handle,
+          isFile: kind == 0,
+          parent: raw['p'] as String?,
+          sizeBytes: raw['s'] is int ? raw['s'] as int : null,
+          modified: raw['ts'] is int
+              ? DateTime.fromMillisecondsSinceEpoch((raw['ts'] as int) * 1000)
+              : null,
+          keyB64: keyPart,
+          attrB64: raw['a'] as String?,
+        ),
+      );
     }
     return result;
   }
@@ -127,10 +131,12 @@ class MegaApi {
   /// Временный URL файла из публичной папки: a:'g', g:1, n:<хендл
   /// узла>, query n=<хендл папки>.
   Future<String> folderFileUrl(String nodeHandle, String folderHandle) async {
-    final payload = await command(
-      {'a': 'g', 'g': 1, 'n': nodeHandle, 'ssl': 2},
-      queryN: folderHandle,
-    );
+    final payload = await command({
+      'a': 'g',
+      'g': 1,
+      'n': nodeHandle,
+      'ssl': 2,
+    }, queryN: folderHandle);
     return _urlFrom(payload);
   }
 

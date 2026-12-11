@@ -21,13 +21,15 @@ import 'package:pointycastle/key/params.dart';
 /// официальными векторами в mega_crypto_test.dart. Живая проверка на
 /// реальных ссылках выполнена в прототипе 2026-12-11 (см. CHANGELOG).
 const _fileHandle = 'AbCd1234';
-final Uint8List _fileRawKey =
-    Uint8List.fromList(List.generate(32, (i) => i * 5 + 9));
+final Uint8List _fileRawKey = Uint8List.fromList(
+  List.generate(32, (i) => i * 5 + 9),
+);
 final String _fileKeyFragment = MegaCrypto.encodeB64Url(_fileRawKey);
 final _fileLink = 'https://mega.nz/file/$_fileHandle#$_fileKeyFragment';
 
-final Uint8List _shareKey =
-    Uint8List.fromList(List.generate(16, (i) => i * 11 + 2));
+final Uint8List _shareKey = Uint8List.fromList(
+  List.generate(16, (i) => i * 11 + 2),
+);
 const _folderHandle = 'Fldr5678';
 final String _shareFragment = MegaCrypto.encodeB64Url(_shareKey);
 final _folderLink = 'https://mega.nz/folder/$_folderHandle#$_shareFragment';
@@ -64,10 +66,12 @@ Uint8List _fileNodeKey({
 
 Uint8List _folderNodeKey(Uint8List key16) => Uint8List.fromList(key16);
 
-final Uint8List _file1Aes =
-    Uint8List.fromList(List.generate(16, (i) => i + 21));
-final Uint8List _file2Aes =
-    Uint8List.fromList(List.generate(16, (i) => 120 - i));
+final Uint8List _file1Aes = Uint8List.fromList(
+  List.generate(16, (i) => i + 21),
+);
+final Uint8List _file2Aes = Uint8List.fromList(
+  List.generate(16, (i) => 120 - i),
+);
 final Uint8List _nonce1 = Uint8List.fromList(List.generate(8, (i) => i + 100));
 final Uint8List _mac1 = Uint8List.fromList(List.generate(8, (i) => i + 200));
 
@@ -109,54 +113,48 @@ class _Fixture {
   String nodeKeyB64(Uint8List key) =>
       MegaCrypto.encodeB64Url(_ecbEncrypt(_shareKey, key));
 
-  String attrB64(Uint8List aesKey, String name) => MegaCrypto.encryptAttributes(
-      aesKey: aesKey, json: '{"n": "$name"}');
+  String attrB64(Uint8List aesKey, String name) =>
+      MegaCrypto.encryptAttributes(aesKey: aesKey, json: '{"n": "$name"}');
 
   /// Ответ листинга (a:'f') — узлы в том виде, как их отдаёт API.
   List<Map<String, dynamic>> get listing => [
-        {
-          'h': _rootNode,
-          't': 1,
-          'p': 'Outside00',
-          'k': 'owner:${nodeKeyB64(_folderNodeKey(_shareKey))}',
-          'a': attrB64(_shareKey, 'Тестовая папка'),
-          'ts': 1765000000,
-        },
-        {
-          'h': _fileNode1,
-          't': 0,
-          'p': _rootNode,
-          's': file1Plain.length,
-          'k': 'owner:${nodeKeyB64(_fileNodeKey(
-            aes: _file1Aes,
-            nonce: _nonce1,
-            mac: _mac1,
-          ))}',
-          'a': attrB64(_file1Aes, 'файл один.csv'),
-          'ts': 1765000100,
-        },
-        {
-          'h': _subNode,
-          't': 1,
-          'p': _rootNode,
-          'k': 'owner:${nodeKeyB64(_folderNodeKey(_file2Aes))}',
-          'a': attrB64(_file2Aes, 'Вложенная'),
-          'ts': 1765000200,
-        },
-        {
-          'h': _fileNode2,
-          't': 0,
-          'p': _subNode,
-          's': file2Plain.length,
-          'k': 'owner:${nodeKeyB64(_fileNodeKey(
-            aes: _file2Aes,
-            nonce: _nonce1,
-            mac: _mac1,
-          ))}',
-          'a': attrB64(_file2Aes, 'файл два.bin'),
-          'ts': 1765000300,
-        },
-      ];
+    {
+      'h': _rootNode,
+      't': 1,
+      'p': 'Outside00',
+      'k': 'owner:${nodeKeyB64(_folderNodeKey(_shareKey))}',
+      'a': attrB64(_shareKey, 'Тестовая папка'),
+      'ts': 1765000000,
+    },
+    {
+      'h': _fileNode1,
+      't': 0,
+      'p': _rootNode,
+      's': file1Plain.length,
+      'k':
+          'owner:${nodeKeyB64(_fileNodeKey(aes: _file1Aes, nonce: _nonce1, mac: _mac1))}',
+      'a': attrB64(_file1Aes, 'файл один.csv'),
+      'ts': 1765000100,
+    },
+    {
+      'h': _subNode,
+      't': 1,
+      'p': _rootNode,
+      'k': 'owner:${nodeKeyB64(_folderNodeKey(_file2Aes))}',
+      'a': attrB64(_file2Aes, 'Вложенная'),
+      'ts': 1765000200,
+    },
+    {
+      'h': _fileNode2,
+      't': 0,
+      'p': _subNode,
+      's': file2Plain.length,
+      'k':
+          'owner:${nodeKeyB64(_fileNodeKey(aes: _file2Aes, nonce: _nonce1, mac: _mac1))}',
+      'a': attrB64(_file2Aes, 'файл два.bin'),
+      'ts': 1765000300,
+    },
+  ];
 }
 
 class _FakeMegaApi extends MegaApi {
@@ -200,7 +198,9 @@ Future<List<int>> _collect(Stream<List<int>> stream) =>
 Stream<List<int>> _stream(List<int> bytes, [int chunkSize = 700]) async* {
   for (var i = 0; i < bytes.length; i += chunkSize) {
     yield bytes.sublist(
-        i, i + chunkSize > bytes.length ? bytes.length : i + chunkSize);
+      i,
+      i + chunkSize > bytes.length ? bytes.length : i + chunkSize,
+    );
   }
 }
 
@@ -227,15 +227,18 @@ void main() {
 
   test('гвард: legacy-форматы #! / #F! / #N!', () {
     const guard = UrlGuard();
-    final legacyFile =
-        guard.detect('https://mega.nz/#!$_fileHandle!$_fileKeyFragment');
+    final legacyFile = guard.detect(
+      'https://mega.nz/#!$_fileHandle!$_fileKeyFragment',
+    );
     expect(legacyFile!.kind, LinkKind.file);
     expect(legacyFile.publicId, '$_fileHandle#$_fileKeyFragment');
-    final legacyFolder =
-        guard.detect('https://mega.nz/#F!$_folderHandle!$_shareFragment');
+    final legacyFolder = guard.detect(
+      'https://mega.nz/#F!$_folderHandle!$_shareFragment',
+    );
     expect(legacyFolder!.kind, LinkKind.folder);
-    final legacyN =
-        guard.detect('https://mega.nz/#N!$_folderHandle!$_shareFragment');
+    final legacyN = guard.detect(
+      'https://mega.nz/#N!$_folderHandle!$_shareFragment',
+    );
     expect(legacyN!.kind, LinkKind.folder);
   });
 
@@ -278,8 +281,10 @@ void main() {
     final provider = MegaProvider(api: _FakeMegaApi(fixture));
     const guard = UrlGuard();
     final resolved = await provider.resolve(guard.detect(_folderLink)!);
-    final root =
-        await provider.listFolder(resolved, cancelToken: CancellationToken());
+    final root = await provider.listFolder(
+      resolved,
+      cancelToken: CancellationToken(),
+    );
     expect(root.items.map((i) => i.name), ['файл один.csv', 'Вложенная']);
     expect(root.items.map((i) => i.isFolder), [false, true]);
     expect(root.items.map((i) => i.canDownload), [true, false]);
@@ -317,8 +322,7 @@ void main() {
     // Шифруем содержимое файла 1 ключом ССЫЛКИ: фейковый meta возвращает
     // размер файла 1, значит ключи ссылки должны совпадать с файлом 1.
     final keys = MegaCrypto.fileKeyFromRaw(_fileRawKey);
-    final cipher =
-        _ctrEncrypt(fixture.file1Plain, keys.aesKey, keys.nonce);
+    final cipher = _ctrEncrypt(fixture.file1Plain, keys.aesKey, keys.nonce);
     final decrypted = await _collect(
       provider.transformDownload(resolved, _stream(cipher)),
     );
@@ -330,26 +334,29 @@ void main() {
     final provider = MegaProvider(api: _FakeMegaApi(fixture));
     const guard = UrlGuard();
     final resolved = await provider.resolve(guard.detect(_folderLink)!);
-    final decrypted = await _collect(provider.transformDownload(
-      resolved,
-      _stream(fixture.file1Cipher),
-      identity: _fileNode1,
-    ));
+    final decrypted = await _collect(
+      provider.transformDownload(
+        resolved,
+        _stream(fixture.file1Cipher),
+        identity: _fileNode1,
+      ),
+    );
     expect(decrypted, fixture.file1Plain);
   });
 
-  test('transformDownload: докачка с offset (CTR-счётчик смещается)',
-      () async {
+  test('transformDownload: докачка с offset (CTR-счётчик смещается)', () async {
     final fixture = _Fixture();
     final provider = MegaProvider(api: _FakeMegaApi(fixture));
     const guard = UrlGuard();
     final resolved = await provider.resolve(guard.detect(_folderLink)!);
-    final tail = await _collect(provider.transformDownload(
-      resolved,
-      _stream(fixture.file1Cipher.sublist(150)),
-      byteOffset: 150,
-      identity: _fileNode1,
-    ));
+    final tail = await _collect(
+      provider.transformDownload(
+        resolved,
+        _stream(fixture.file1Cipher.sublist(150)),
+        byteOffset: 150,
+        identity: _fileNode1,
+      ),
+    );
     expect(tail, fixture.file1Plain.sublist(150));
   });
 
@@ -361,11 +368,13 @@ void main() {
     final corrupted = Uint8List.fromList(fixture.file1Cipher);
     corrupted[100] ^= 0x01;
     await expectLater(
-      _collect(provider.transformDownload(
-        resolved,
-        _stream(corrupted),
-        identity: _fileNode1,
-      )),
+      _collect(
+        provider.transformDownload(
+          resolved,
+          _stream(corrupted),
+          identity: _fileNode1,
+        ),
+      ),
       throwsA(isA<IntegrityError>()),
     );
   });
@@ -394,7 +403,9 @@ void main() {
 
   test('MegaApi.command: коды ошибок маппятся в типизированные', () async {
     Future<AppError> scenario(int code) async {
-      final api = MegaApi(client: AppHttpClient(client: _StubClient('[$code]')));
+      final api = MegaApi(
+        client: AppHttpClient(client: _StubClient('[$code]')),
+      );
       try {
         await api.command({'a': 'g', 'p': _fileHandle});
       } on AppError catch (e) {

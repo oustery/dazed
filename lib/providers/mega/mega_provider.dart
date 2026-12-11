@@ -109,14 +109,16 @@ class MegaProvider extends CloudProvider {
     final page = children
         .skip(offset)
         .take(limit)
-        .map((n) => CloudItem(
-              name: n.name ?? n.handle,
-              isFolder: !n.isFile,
-              identity: n.handle,
-              size: n.isFile ? n.sizeBytes : null,
-              modified: n.modified,
-              canDownload: n.isFile,
-            ))
+        .map(
+          (n) => CloudItem(
+            name: n.name ?? n.handle,
+            isFolder: !n.isFile,
+            identity: n.handle,
+            size: n.isFile ? n.sizeBytes : null,
+            modified: n.modified,
+            canDownload: n.isFile,
+          ),
+        )
         .toList(growable: false);
     final next = offset + page.length;
     return FolderPage(
@@ -162,7 +164,9 @@ class MegaProvider extends CloudProvider {
       final node = identity == null ? null : cache?.nodes[identity];
       if (cache != null && node != null && node.isFile) {
         final share = MegaCrypto.parseShareKeyFragment(parts.key);
-        final b64 = node.keyB64 == null ? null : MegaCrypto.decodeB64Url(node.keyB64!);
+        final b64 = node.keyB64 == null
+            ? null
+            : MegaCrypto.decodeB64Url(node.keyB64!);
         if (share != null && b64 != null) {
           final rawKey = MegaCrypto.decryptNodeKey(share, b64);
           keys = MegaCrypto.fileKeyFromRaw(rawKey);
@@ -184,7 +188,9 @@ class MegaProvider extends CloudProvider {
   }
 
   /// Загрузить (или перезагрузить) листинг папки.
-  Future<_FolderCache> _ensureFolder(({String handle, String key}) parts) async {
+  Future<_FolderCache> _ensureFolder(
+    ({String handle, String key}) parts,
+  ) async {
     final shareKey = MegaCrypto.parseShareKeyFragment(parts.key);
     if (shareKey == null) {
       throw const InvalidLinkError('mega-key-invalid');

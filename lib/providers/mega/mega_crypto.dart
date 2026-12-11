@@ -58,8 +58,10 @@ class MegaCrypto {
   /// AES-CBC расшифровка данных, кратных 16, с нулевым IV (атрибуты).
   static Uint8List _aesCbcZeroIvDecrypt(Uint8List key, Uint8List data) {
     final cbc = CBCBlockCipher(AESEngine())
-      ..init(false, ParametersWithIV<KeyParameter>(
-          KeyParameter(key), Uint8List(16)));
+      ..init(
+        false,
+        ParametersWithIV<KeyParameter>(KeyParameter(key), Uint8List(16)),
+      );
     final out = Uint8List(data.length);
     for (var off = 0; off < data.length; off += 16) {
       cbc.processBlock(data, off, out, off);
@@ -70,8 +72,10 @@ class MegaCrypto {
   /// AES-CBC шифрование данных, кратных 16, с нулевым IV (для тестов).
   static Uint8List encryptAttributesRaw(Uint8List key, Uint8List plain) {
     final cbc = CBCBlockCipher(AESEngine())
-      ..init(true, ParametersWithIV<KeyParameter>(
-          KeyParameter(key), Uint8List(16)));
+      ..init(
+        true,
+        ParametersWithIV<KeyParameter>(KeyParameter(key), Uint8List(16)),
+      );
     final out = Uint8List(plain.length);
     for (var off = 0; off < plain.length; off += 16) {
       cbc.processBlock(plain, off, out, off);
@@ -84,7 +88,7 @@ class MegaCrypto {
   /// Фрагмент файловой ссылки (43 симв. base64url = 32 байта).
   /// Возвращает (aesKey16, nonce8, expectedMac8) или null.
   static ({Uint8List aesKey, Uint8List nonce, Uint8List expectedMac})?
-      parseFileKeyFragment(String fragment) {
+  parseFileKeyFragment(String fragment) {
     final bytes = decodeB64Url(fragment);
     if (bytes == null || bytes.length != 32) return null;
     return fileKeyFromRaw(bytes);
@@ -94,7 +98,7 @@ class MegaCrypto {
   /// AES-ключ = XOR половин, nonce = байты [16..24], ожидаемый MAC
   /// = байты [24..32].
   static ({Uint8List aesKey, Uint8List nonce, Uint8List expectedMac})
-      fileKeyFromRaw(Uint8List raw) {
+  fileKeyFromRaw(Uint8List raw) {
     final aes = Uint8List(16);
     for (var i = 0; i < 16; i++) {
       aes[i] = raw[i] ^ raw[i + 16];
@@ -108,8 +112,7 @@ class MegaCrypto {
 
   /// Расшифровка ключа узла папки share-ключом (AES-ECB). Файлы —
   /// 32 байта (передать в [fileKeyFromRaw]), папки — 16 байт.
-  static Uint8List decryptNodeKey(
-      Uint8List shareKey, Uint8List encryptedKey) {
+  static Uint8List decryptNodeKey(Uint8List shareKey, Uint8List encryptedKey) {
     if (encryptedKey.isEmpty || encryptedKey.length % 16 != 0) {
       throw const InvalidLinkError('mega-node-key');
     }
@@ -177,7 +180,9 @@ class MegaCrypto {
     final data = [...utf8.encode('MEGA'), ...utf8.encode(json)];
     final padLen = 16 - (data.length % 16);
     final padded = [...data, ...List<int>.filled(padLen - 1, 0), padLen];
-    return encodeB64Url(encryptAttributesRaw(aesKey, Uint8List.fromList(padded)));
+    return encodeB64Url(
+      encryptAttributesRaw(aesKey, Uint8List.fromList(padded)),
+    );
   }
 
   // ── Поток содержимого (CTR + MAC) ──
@@ -253,8 +258,7 @@ class _StreamDecryptor {
     _counterBlock.setRange(0, 8, nonce);
     final offsetBlocks = byteOffset ~/ 16;
     for (var i = 0; i < 8; i++) {
-      _counterBlock[8 + i] =
-          (offsetBlocks >> (56 - 8 * i)) & 0xFF;
+      _counterBlock[8 + i] = (offsetBlocks >> (56 - 8 * i)) & 0xFF;
     }
     _blockIndex = offsetBlocks;
     _ksOffset = byteOffset % 16;
@@ -368,15 +372,17 @@ class _StreamDecryptor {
     }
     if (_macActive && expectedMac != null) {
       final condensed = _condenseMacs();
-      final m01 = (condensed[0] << 24 |
-            condensed[1] << 16 |
-            condensed[2] << 8 |
-            condensed[3]) &
+      final m01 =
+          (condensed[0] << 24 |
+              condensed[1] << 16 |
+              condensed[2] << 8 |
+              condensed[3]) &
           0xFFFFFFFF;
-      final m23 = (condensed[4] << 24 |
-            condensed[5] << 16 |
-            condensed[6] << 8 |
-            condensed[7]) &
+      final m23 =
+          (condensed[4] << 24 |
+              condensed[5] << 16 |
+              condensed[6] << 8 |
+              condensed[7]) &
           0xFFFFFFFF;
       final expected = _expectedWords();
       if (m01 != expected[0] || m23 != expected[1]) {

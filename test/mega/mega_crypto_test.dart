@@ -80,7 +80,9 @@ Uint8List _ctrEncrypt(
 Stream<List<int>> _bytesStream(List<int> bytes, [int chunkSize = 1500]) async* {
   for (var i = 0; i < bytes.length; i += chunkSize) {
     yield bytes.sublist(
-        i, i + chunkSize > bytes.length ? bytes.length : i + chunkSize);
+      i,
+      i + chunkSize > bytes.length ? bytes.length : i + chunkSize,
+    );
   }
 }
 
@@ -139,21 +141,32 @@ void main() {
       final share = Uint8List.fromList(List.generate(16, (i) => i * 3 + 1));
       final nodeKey = _wordsToBytes([
         ..._officialAesWords,
-        1, 2, 3, 4, 5, 6, 7, 8,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
       ]);
       // Mega шифрует ключи узлов ECB share-ключом: обратная операция —
       // ECB-дешифровка; проверяем на симметрии ECB-шифрованием.
       final enc = <int>[];
       for (var i = 0; i < nodeKey.length; i += 16) {
-        enc.addAll(MegaCrypto.aesEncryptBlock(
-          share,
-          Uint8List.sublistView(nodeKey, i, i + 16),
-        ));
+        enc.addAll(
+          MegaCrypto.aesEncryptBlock(
+            share,
+            Uint8List.sublistView(nodeKey, i, i + 16),
+          ),
+        );
       }
       final dec = MegaCrypto.decryptNodeKey(share, Uint8List.fromList(enc));
       expect(dec, nodeKey);
-      expect(MegaCrypto.fileKeyFromRaw(dec).aesKey,
-          _wordsToBytes(_officialAesWords));
+      expect(
+        MegaCrypto.fileKeyFromRaw(dec).aesKey,
+        _wordsToBytes(_officialAesWords),
+      );
     });
   });
 
@@ -163,13 +176,15 @@ void main() {
       final keys = MegaCrypto.fileKeyFromRaw(raw);
       final plain = _officialData(size);
       final cipher = _ctrEncrypt(plain, keys.aesKey, keys.nonce, 0);
-      final decrypted = await _collect(MegaCrypto.decryptStream(
-        _bytesStream(cipher),
-        aesKey: keys.aesKey,
-        nonce: keys.nonce,
-        sizeBytes: size,
-        expectedMac: keys.expectedMac,
-      ));
+      final decrypted = await _collect(
+        MegaCrypto.decryptStream(
+          _bytesStream(cipher),
+          aesKey: keys.aesKey,
+          nonce: keys.nonce,
+          sizeBytes: size,
+          expectedMac: keys.expectedMac,
+        ),
+      );
       expect(decrypted, plain);
     }
 
@@ -188,13 +203,15 @@ void main() {
       final cipher = _ctrEncrypt(plain, keys.aesKey, keys.nonce, 0);
       cipher[70] ^= 0x01;
       await expectLater(
-        _collect(MegaCrypto.decryptStream(
-          _bytesStream(cipher),
-          aesKey: keys.aesKey,
-          nonce: keys.nonce,
-          sizeBytes: 77,
-          expectedMac: keys.expectedMac,
-        )),
+        _collect(
+          MegaCrypto.decryptStream(
+            _bytesStream(cipher),
+            aesKey: keys.aesKey,
+            nonce: keys.nonce,
+            sizeBytes: 77,
+            expectedMac: keys.expectedMac,
+          ),
+        ),
         throwsA(isA<IntegrityError>()),
       );
     });
@@ -204,11 +221,13 @@ void main() {
       final keys = MegaCrypto.fileKeyFromRaw(raw);
       final plain = _officialData(77);
       final cipher = _ctrEncrypt(plain, keys.aesKey, keys.nonce, 0);
-      final part = await _collect(MegaCrypto.decryptStream(
-        _bytesStream(cipher.sublist(0, 40)),
-        aesKey: keys.aesKey,
-        nonce: keys.nonce,
-      ));
+      final part = await _collect(
+        MegaCrypto.decryptStream(
+          _bytesStream(cipher.sublist(0, 40)),
+          aesKey: keys.aesKey,
+          nonce: keys.nonce,
+        ),
+      );
       expect(part, plain.sublist(0, 40));
     });
   });
@@ -220,12 +239,14 @@ void main() {
       final plain = _officialData(300);
       final cipher = _ctrEncrypt(plain, keys.aesKey, keys.nonce, 0);
       for (final offset in [1, 15, 16, 31, 150]) {
-        final tail = await _collect(MegaCrypto.decryptStream(
-          _bytesStream(cipher.sublist(offset)),
-          aesKey: keys.aesKey,
-          nonce: keys.nonce,
-          byteOffset: offset,
-        ));
+        final tail = await _collect(
+          MegaCrypto.decryptStream(
+            _bytesStream(cipher.sublist(offset)),
+            aesKey: keys.aesKey,
+            nonce: keys.nonce,
+            byteOffset: offset,
+          ),
+        );
         expect(tail, plain.sublist(offset), reason: 'offset=$offset');
       }
     });
@@ -235,18 +256,22 @@ void main() {
       final keys = MegaCrypto.fileKeyFromRaw(raw);
       final plain = _officialData(300);
       final cipher = _ctrEncrypt(plain, keys.aesKey, keys.nonce, 0);
-      final first = await _collect(MegaCrypto.decryptStream(
-        _bytesStream(cipher.sublist(0, 128)),
-        aesKey: keys.aesKey,
-        nonce: keys.nonce,
-        byteOffset: 0,
-      ));
-      final second = await _collect(MegaCrypto.decryptStream(
-        _bytesStream(cipher.sublist(128)),
-        aesKey: keys.aesKey,
-        nonce: keys.nonce,
-        byteOffset: 128,
-      ));
+      final first = await _collect(
+        MegaCrypto.decryptStream(
+          _bytesStream(cipher.sublist(0, 128)),
+          aesKey: keys.aesKey,
+          nonce: keys.nonce,
+          byteOffset: 0,
+        ),
+      );
+      final second = await _collect(
+        MegaCrypto.decryptStream(
+          _bytesStream(cipher.sublist(128)),
+          aesKey: keys.aesKey,
+          nonce: keys.nonce,
+          byteOffset: 128,
+        ),
+      );
       expect([...first, ...second], plain);
     });
   });
