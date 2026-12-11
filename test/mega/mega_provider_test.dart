@@ -71,7 +71,55 @@ final Uint8List _file2Aes = Uint8List.fromList(
   List.generate(16, (i) => 120 - i),
 );
 final Uint8List _nonce1 = Uint8List.fromList(List.generate(8, (i) => i + 100));
-final Uint8List _mac1 = Uint8List.fromList(List.generate(8, (i) => i + 200));
+
+// Содержимое файлов фикстуры.
+final Uint8List _file1Plain = Uint8List.fromList(
+  List.generate(300, (i) => i % 256),
+);
+final Uint8List _file2Plain = Uint8List.fromList(
+  List.generate(50, (i) => 255 - i),
+);
+
+/// MAC данных фикстуры (та же схема, что у прод-кода: CBC-MAC чанков
+/// 128K..1M + condense, XOR-пары слов). Для маленьких файлов — один
+/// чанк: CBC-цепочка по 16-байтным блокам (хвост с нулевым паддингом).
+Uint8List _macOf(Uint8List plain, Uint8List aesKey, Uint8List nonce) {
+  final ecb = AESEngine()..init(true, KeyParameter(aesKey));
+  var mac = Uint8List.fromList([...nonce, ...nonce]);
+  void chain(Uint8List blk) {
+    for (var i = 0; i < 16; i++) {
+      mac[i] ^= blk[i];
+    }
+    final out = Uint8List(16);
+    ecb.processBlock(mac, 0, out, 0);
+    mac = out;
+  }
+
+  final full = (plain.length ~/ 16) * 16;
+  for (var off = 0; off < full; off += 16) {
+    chain(Uint8List.sublistView(plain, off, off + 16));
+  }
+  if (plain.length % 16 != 0) {
+    final padded = Uint8List(16);
+    padded.setRange(0, plain.length - full, Uint8List.sublistView(plain, full));
+    chain(padded);
+  }
+  // condense одного чанка: acc = ECB(acc ^ m) = ECB(m)
+  final out = Uint8List(16);
+  ecb.processBlock(mac, 0, out, 0);
+  return out;
+}
+
+// Ожидаемые MAC — вычислены от содержимого (ключ узла несёт MAC данных).
+final Uint8List _mac1 = _macOf(_file1Plain, _file1Aes, _nonce1);
+final Uint8List _mac2 = _macOf(_file2Plain, _file2Aes, _nonce1);
+
+// Ключ корневого файла: тот же файл 1 фикстуры (aes/nonce/mac согласованы).
+final Uint8List _fileRawKey = _fileNodeKey(
+  aes: _file1Aes,
+  nonce: _nonce1,
+  mac: _mac1,
+);
 
 /// CTR-шифрование содержимого (симметрично расшифровке).
 Uint8List _ctrEncrypt(Uint8List plain, Uint8List aesKey, Uint8List nonce) {
@@ -97,15 +145,13 @@ Uint8List _ctrEncrypt(Uint8List plain, Uint8List aesKey, Uint8List nonce) {
 
 class _Fixture {
   _Fixture() {
-    file1Plain = Uint8List.fromList(List.generate(300, (i) => i % 256));
-    file1Cipher = _ctrEncrypt(file1Plain, _file1Aes, _nonce1);
-    file2Plain = Uint8List.fromList(List.generate(50, (i) => 255 - i));
-    file2Cipher = _ctrEncrypt(file2Plain, _file2Aes, _nonce1);
+    file1Cipher = _ctrEncrypt(_file1Plain, _file1Aes, _nonce1);
+    file2Cipher = _ctrEncrypt(_file2Plain, _file2Aes, _nonce1);
   }
 
-  late final Uint8List file1Plain;
+  Uint8List get file1Plain => _file1Plain;
+  Uint8List get file2Plain => _file2Plain;
   late final Uint8List file1Cipher;
-  late final Uint8List file2Plain;
   late final Uint8List file2Cipher;
 
   String nodeKeyB64(Uint8List key) =>
@@ -148,7 +194,7 @@ class _Fixture {
       'p': _subNode,
       's': file2Plain.length,
       'k':
-          'owner:${nodeKeyB64(_fileNodeKey(aes: _file2Aes, nonce: _nonce1, mac: _mac1))}',
+          'owner:${nodeKeyB64(_fileNodeKey(aes: _file2Aes, nonce: _nonce1, mac: _mac2))}',
       'a': attrB64(_file2Aes, 'файл два.bin'),
       'ts': 1765000300,
     },
