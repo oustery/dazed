@@ -188,6 +188,17 @@ class DownloadEngine {
           if (provider.capabilities.resumable) 'Range': 'bytes=$received-',
         };
         final response = await _http.getStream(uri, headers: headers);
+        // v0.1.32 (исправление): таймаут getStream ограничивает только
+        // получение заголовков. Обрыв соединения без RST (Wi-Fi пропал,
+        // NAT-таймаут) оставлял await for висеть навечно: флаги паузы и
+        // отмены проверяются только МЕЖДУ чанками, чанков нет — задача
+        // вечно «running», слот занят, кнопки не действуют. Watchdog:
+        // молчание тела дольше 90 с → NetworkError → failed + докачка.
+        final watchdog = response.stream.timeout(
+          const Duration(seconds: 90),
+          onTimeout: (sink) =>
+              sink.addError(const NetworkError('download-stall')),
+        );
         final status = response.statusCode;
 
         // 3. Решение о возобновлении (R-18): чистый автомат ResumePolicy
@@ -269,7 +280,7 @@ class DownloadEngine {
           // identity — узел папки (ключи Mega из кэша листинга).
           await for (final chunk in provider.transformDownload(
             link,
-            response.stream,
+            watchdog,
             byteOffset: status == 206 ? received : 0,
             identity: task.identity,
           )) {

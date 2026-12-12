@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/app.dart';
 import '../../../core/errors/app_error.dart';
+import '../../../core/log/log_service.dart';
 import '../../../core/media/media_type.dart';
 import '../../../core/network/network_status.dart';
 import '../../../core/text/search_normalizer.dart';
@@ -226,14 +227,9 @@ String selectedSemanticsLabel(List<CloudItem> files, Strings s) {
 /// Экран «Папка»: название, breadcrumb, поиск в загруженном, сортировка,
 /// список/сетка, тип/размер/дата, пагинация, скелетон, повтор после ошибки.
 class FolderScreen extends ConsumerStatefulWidget {
-  const FolderScreen({
-    super.key,
-    required this.sourceId,
-    required this.initialPath,
-  });
+  const FolderScreen({super.key, required this.sourceId});
 
   final String sourceId;
-  final String initialPath;
 
   @override
   ConsumerState<FolderScreen> createState() => _FolderScreenState();
@@ -253,12 +249,17 @@ class _FolderScreenState extends ConsumerState<FolderScreen> {
 
   Future<void> _downloadSelected(List<CloudItem> files) async {
     setState(() => _enqueuing = true);
-    await enqueueFiles(context, ref, widget.sourceId, files);
-    if (!mounted) return;
-    ref
-        .read(folderControllerProvider(widget.sourceId).notifier)
-        .exitSelection();
-    if (mounted) setState(() => _enqueuing = false);
+    try {
+      await enqueueFiles(context, ref, widget.sourceId, files);
+      if (!mounted) return;
+      ref
+          .read(folderControllerProvider(widget.sourceId).notifier)
+          .exitSelection();
+    } finally {
+      // v0.1.32 (исправление): IO-ошибка persist (диск полон) раньше
+      // выходила до сброса флага — FAB навсегда застревал в loading.
+      if (mounted) setState(() => _enqueuing = false);
+    }
   }
 
   @override
@@ -694,7 +695,20 @@ class _FolderBodyState extends ConsumerState<_FolderBody> {
             onRefresh: () async {
               final refreshed = await controller.refresh();
               if (!refreshed) return;
-              await ref.read(folderControllerProvider(widget.sourceId).future);
+              try {
+                await ref.read(
+                  folderControllerProvider(widget.sourceId).future,
+                );
+              } on Object catch (e) {
+                // v0.1.32 (исправление): неудачный rebuild не должен
+                // уходить из onRefresh необработанной ошибкой — сам экран
+                // уже покажет ошибку через состояние.
+                LogService.I.warn(
+                  LogCategory.provider,
+                  'folder: refresh rebuild не удался — ${e.runtimeType}',
+                );
+                return;
+              }
               if (!context.mounted) return;
               HapticFeedback.selectionClick();
               ScaffoldMessenger.of(

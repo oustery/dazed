@@ -10,6 +10,7 @@ import '../../../app/platform_channel.dart';
 import '../../../core/errors/app_error.dart';
 import '../../../core/network/app_http.dart';
 import '../../../core/log/log_service.dart';
+import '../../../core/security/sanitize.dart';
 import '../../../providers/contract/cloud_provider.dart';
 import '../../library/application/library_controller.dart';
 import '../../library/domain/link_source.dart';
@@ -97,19 +98,61 @@ class DownloadsController extends AsyncNotifier<DownloadsState> {
   Future<List<DownloadTask>> _load() async {
     final file = File('${_dir!.path}${Platform.pathSeparator}queue.json');
     if (!await file.exists()) return [];
+    String raw;
     try {
-      final decoded = jsonDecode(await file.readAsString());
+      raw = await file.readAsString();
+    } on FileSystemException {
+      return [];
+    }
+    try {
+      final decoded = jsonDecode(raw);
       if (decoded is! List) return [];
       return decoded
           .whereType<Map<String, dynamic>>()
           .map(DownloadTask.fromJson)
           .toList();
     } on FormatException {
+      // Не-JSON мусор: очередь потеряна, но файл обязан быть заменён —
+      // иначе экран навсегда в ошибке при каждом старте.
+      try {
+        await file.delete();
+      } on FileSystemException {
+        // Не критично: следующая _persist перезапишет файл.
+      }
+      return [];
+    } on Object {
+      // v0.1.32 (исправление): jsonDecode не бросает FormatException на
+      // валидном JSON с полями не тех типов — DownloadTask.fromJson кидает
+      // TypeError, который раньше уводил весь экран загрузок в error
+      // навсегда. Повреждённый файл заменяется при следующей записи.
+      LogService.I.warn(
+        LogCategory.downloads,
+        'queue.json повреждён (схема) — очередь сброшена',
+      );
+      try {
+        await file.delete();
+      } on FileSystemException {
+        // Не критично.
+      }
       return [];
     }
   }
 
-  Future<void> _persist(List<DownloadTask> tasks) async {
+  /// Сериализация записей очереди: _persist вызывается с каждого
+  /// прогресс-тика и из pump/pause/remove — перекрытие двух записей в один
+  /// .tmp перемешивало содержимое, и после перезапуска очередь стиралась
+  /// целиком (FormatException). Как FolderCache._writeQueue (v0.1.32).
+  Future<void> _writeQueue = Future.value();
+
+  Future<void> _persist(List<DownloadTask> tasks) {
+    // Ошибка записи не должна ломать цепочку для следующих задач;
+    // состояние в памяти уже актуально (см. addDownload).
+    final next = _writeQueue.then((_) => _persistNow(tasks));
+    _writeQueue = next.catchError((Object _) {});
+    return next;
+  }
+
+  Future<void> _persistNow(List<DownloadTask> tasks) async {
     final file = File('${_dir!.path}${Platform.pathSeparator}queue.json');
     final tmp = File('${file.path}.tmp');
     await tmp.writeAsString(
@@ -177,8 +220,12 @@ class DownloadsController extends AsyncNotifier<DownloadsState> {
       createdAt: DateTime.now(),
     );
     final tasks = [task, ...current.tasks];
-    await _persist(tasks);
+    // v0.1.32 (исправление): состояние — ДО persist. Два быстрых тапа по
+    // «скачать» читали state до записи первого (persist — файловый I/O) и
+    // оба проходили dup-check; теперь секция чтения-изменения-записи
+    // синхронна в цикле событий, окно дубликата закрыто.
     state = AsyncData(DownloadsState(tasks: tasks));
+    await _persist(tasks);
     Future.microtask(_pump);
     return true;
   }
@@ -193,39 +240,66 @@ class DownloadsController extends AsyncNotifier<DownloadsState> {
     return queued;
   }
 
+  /// Фидбек 2026-12-12 (исправление): _pump планировался микротаском из
+  /// каждого addDownload/resume/настройки/финиша задачи. Раньше две
+  /// перекрывшиеся прокачки (первая висит на сетевом await или persist)
+  /// обе читали снимок состояния и обе запускали движок на ту же задачу —
+  /// два писателя в один .part-файл. Гард реентерабельности.
+  bool _pumping = false;
+
   Future<void> _pump() async {
-    final s = state.value;
-    final dir = _dir;
-    if (s == null || dir == null) return;
-    var active = s.tasks
-        .where((t) => t.status == DownloadStatus.running)
-        .length;
-    if (active >= 2) return;
-    if (!await _isNetworkSuitable()) {
-      // Все активные остаются; ожидающие помечаются waitingWifi.
-      final tasks = s.tasks
-          .map(
-            (t) => t.status == DownloadStatus.queued
-                ? t.copyWith(status: DownloadStatus.waitingWifi)
-                : t,
+    if (_pumping) return;
+    _pumping = true;
+    try {
+      final s = state.value;
+      final dir = _dir;
+      if (s == null || dir == null) return;
+      var active = s.tasks
+          .where((t) => t.status == DownloadStatus.running)
+          .length;
+      if (active >= 2) return;
+      if (!await _isNetworkSuitable()) {
+        // Все активные остаются; ожидающие помечаются waitingWifi.
+        final tasks = s.tasks
+            .map(
+              (t) => t.status == DownloadStatus.queued
+                  ? t.copyWith(status: DownloadStatus.waitingWifi)
+                  : t,
+            )
+            .toList();
+        state = AsyncData(DownloadsState(tasks: tasks));
+        return;
+      }
+      final next = s.tasks
+          .where(
+            (t) =>
+                t.status == DownloadStatus.queued ||
+                (t.status == DownloadStatus.waitingWifi),
           )
-          .toList();
-      state = AsyncData(DownloadsState(tasks: tasks));
-      return;
-    }
-    final next = s.tasks
-        .where(
-          (t) =>
-              t.status == DownloadStatus.queued ||
-              (t.status == DownloadStatus.waitingWifi),
-        )
-        .toList(growable: false);
-    for (final task in next) {
-      if (active >= 2) break;
-      active++;
-      await _update(task.id, (t) => t.copyWith(status: DownloadStatus.running));
-      // Запуск без ожидания завершения.
-      unawaited(_runTask(task.id));
+          .toList(growable: false);
+      for (final task in next) {
+        if (active >= 2) break;
+        active++;
+        await _update(task.id, (t) {
+          // v0.1.32 (исправление): resurrect-защита. Пока _pump висела на
+          // await-ах, задача могла быть отменена или поставлена на паузу —
+          // безусловный copyWith(running) воскрешал её поверх отмены.
+          if (t.status != DownloadStatus.queued &&
+              t.status != DownloadStatus.waitingWifi) {
+            return t;
+          }
+          return t.copyWith(status: DownloadStatus.running);
+        });
+        // Запуск без ожидания завершения. Если статус не сменился
+        // (отменена в окне гонки) — движок не стартует.
+        final fresh = state.value?.tasks
+            .where((t) => t.id == task.id)
+            .firstOrNull;
+        if (fresh?.status != DownloadStatus.running) continue;
+        unawaited(_runTask(task.id));
+      }
+    } finally {
+      _pumping = false;
     }
   }
 
@@ -450,11 +524,15 @@ class DownloadsController extends AsyncNotifier<DownloadsState> {
   }
 
   /// Копия файла в приватный кеш: корень, обслуживаемый FileProvider.
-  /// Прошлые staged-копии очищаются перед каждой новой операцией.
-  /// Копия файла в приватный кеш: корень, обслуживаемый FileProvider.
   /// Уникальная staging-папка на вызов: параллельные завершения задач
   /// не затирают staged-копии друг друга (v0.1.16).
+  ///
+  /// v0.1.32 (исправление): имя файла санитизируется — движок сохраняет
+  /// файл под safeName, а export/share/SAF получали сырой task.fileName
+  /// с возможными `\ : * ? " < > |` и хвостовой точкой (создание staged-
+  /// файла или SAF-документа падало; `\` позволял выйти из staging).
   Future<String> _stageFile(File source, String fileName) async {
+    final safeName = const FileNameSanitizer().sanitize(fileName);
     final cache = await getTemporaryDirectory();
     final staging = Directory(
       '${cache.path}${Platform.pathSeparator}export_staging'
@@ -462,7 +540,7 @@ class DownloadsController extends AsyncNotifier<DownloadsState> {
     );
     await staging.create(recursive: true);
     await _cleanupStaging(cache);
-    final target = File('${staging.path}${Platform.pathSeparator}$fileName');
+    final target = File('${staging.path}${Platform.pathSeparator}$safeName');
     await source.copy(target.path);
     return target.path;
   }
@@ -494,11 +572,12 @@ class DownloadsController extends AsyncNotifier<DownloadsState> {
     final path = task.finalPath;
     if (path == null) return;
     try {
+      final safeName = const FileNameSanitizer().sanitize(task.fileName);
       final staged = await _stageFile(File(path), task.fileName);
       final ok = await DazedPlatform.copyToDownloadDir(
         staged,
         treeUri,
-        fileName: task.fileName,
+        fileName: safeName,
         mime: _mimeFor(task.fileName),
       );
       LogService.I.info(
