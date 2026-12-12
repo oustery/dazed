@@ -47,6 +47,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   String _query = '';
   Timer? _searchDebounce;
 
+  /// v0.1.32 (исправление): контроллер строки поиска. Прежде
+  /// DazedSearchBar создавал внутренний контроллер, и кнопка ✕ чистила
+  /// только фильтр — текст «теремок» оставался в поле при пустом списке.
+  final TextEditingController _searchCtrl = TextEditingController();
+
+  /// Защита от двойного запуска быстрого открытия: тап-тап по кнопке
+  /// пушил два маршрута «назад в ту же папку».
+  bool _quickOpening = false;
+
   /// Фильтр сохранённых источников (макет CloudBox: чипы «Все /
   /// Избранное / Mail.ru / Яндекс Диск»).
   _SourceFilter _filter = _SourceFilter.all;
@@ -61,6 +70,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   @override
   void dispose() {
     _searchDebounce?.cancel();
+    _searchCtrl.dispose();
     super.dispose();
   }
 
@@ -412,6 +422,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                         child: DazedSearchBar(
+                          controller: _searchCtrl,
                           hint: s.searchSourcesHint,
                           onChanged: _onSearchChanged,
                           suffix: _query.isEmpty
@@ -422,7 +433,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                     Icons.close_outlined,
                                     size: 20,
                                   ),
-                                  onPressed: () => setState(() => _query = ''),
+                                  onPressed: () {
+                                    _searchCtrl.clear();
+                                    setState(() => _query = '');
+                                  },
                                 ),
                         ),
                       ),
@@ -559,7 +573,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   /// Библиотека локальна — обновление работает и без сети.
   Future<void> _refresh() async {
     ref.invalidate(libraryControllerProvider);
-    await ref.read(libraryControllerProvider.future);
+    try {
+      await ref.read(libraryControllerProvider.future);
+    } on Object {
+      // v0.1.32 (исправление): повреждённый library.json ретроуил
+      // исключение из onRefresh — необработанная ошибка зоны. Состояние
+      // ошибки уже показано экраном; тост «обновлено» не нужен.
+      return;
+    }
     if (!mounted) return;
     HapticFeedback.selectionClick();
     ScaffoldMessenger.of(context).showSnackBar(
@@ -572,26 +593,32 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   /// уже в библиотеке — открываем существующий; иначе добавляем без
   /// формы (поток совпадает с add_link_screen: add → folder).
   Future<void> _quickOpen(String url) async {
-    final result = await ref
-        .read(libraryControllerProvider.notifier)
-        .add(rawUrl: url, title: '', note: '', allowDuplicate: false);
-    if (!mounted) return;
-    String? sourceId;
-    if (result case AddOk(:final source)) {
-      sourceId = source.id;
-    } else if (result case AddDuplicate(:final existing)) {
-      sourceId = existing.id;
+    if (_quickOpening) return;
+    _quickOpening = true;
+    try {
+      final result = await ref
+          .read(libraryControllerProvider.notifier)
+          .add(rawUrl: url, title: '', note: '', allowDuplicate: false);
+      if (!mounted) return;
+      String? sourceId;
+      if (result case AddOk(:final source)) {
+        sourceId = source.id;
+      } else if (result case AddDuplicate(:final existing)) {
+        sourceId = existing.id;
+      }
+      if (sourceId != null) {
+        // Открытая ссылкой папка отмечается «недавно открытой».
+        ref.read(libraryControllerProvider.notifier).markOpened(sourceId);
+        // Фидбек 2026-12-10 (п.1): push вместо go — библиотека остаётся
+        // под папкой, «Назад» работает (go() делал папку корнем стека).
+        context.push('/folder/$sourceId');
+        return;
+      }
+      // Форма добавления покажет конкретную ошибку валидации.
+      context.push('/add?url=${Uri.encodeComponent(url)}');
+    } finally {
+      _quickOpening = false;
     }
-    if (sourceId != null) {
-      // Открытая ссылкой папка отмечается «недавно открытой».
-      ref.read(libraryControllerProvider.notifier).markOpened(sourceId);
-      // Фидбек 2026-12-10 (п.1): push вместо go — библиотека остаётся
-      // под папкой, «Назад» работает (go() делал папку корнем стека).
-      context.push('/folder/$sourceId');
-      return;
-    }
-    // Форма добавления покажет конкретную ошибку валидации.
-    context.push('/add?url=${Uri.encodeComponent(url)}');
   }
 }
 

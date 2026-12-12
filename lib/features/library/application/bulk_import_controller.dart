@@ -3,6 +3,7 @@ import 'dart:isolate';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/log/log_service.dart';
 import '../../../core/text/link_extract.dart';
 import 'library_controller.dart';
 
@@ -108,7 +109,13 @@ class BulkImportController extends Notifier<BulkImportState> {
       // Изоляту уходит только текст: замыкание с this (Notifier/Completer)
       // несериализуемо, поэтому работа выделена в top-level функцию.
       final candidates = await _extractIsolate(text);
-      if (_cancel!.isCompleted) return;
+      if (_cancel!.isCompleted) {
+        // v0.1.32 (исправление): ранний выход при отмене оставлял
+        // running: true навсегда — кнопка импорта блокировалась до
+        // перезапуска приложения.
+        state = state.copyWith(running: false);
+        return;
+      }
       state = state.copyWith(total: candidates.length);
       if (candidates.length >= maxExtractedLinks) {
         // Лимит достигнут: хвост файла не читается (честное сообщение в UI).
@@ -159,7 +166,13 @@ class BulkImportController extends Notifier<BulkImportState> {
         List.generate(bulkConcurrency, (_) => worker(), growable: false),
       );
       state = state.copyWith(running: false);
-    } catch (_) {
+    } catch (e) {
+      // v0.1.32 (исправление): сбой конвейера (изолят экстракции) раньше
+      // глушился молча — прогресс исчезал без сводки и следа в журнале.
+      LogService.I.warn(
+        LogCategory.library,
+        'bulk: конвейер не удался — ${e.runtimeType}',
+      );
       state = state.copyWith(running: false);
     } finally {
       _cancel = null;

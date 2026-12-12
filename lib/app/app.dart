@@ -63,8 +63,12 @@ class _DazedAppState extends ConsumerState<DazedApp>
     _notifPermissionAsked = true;
     final prefs = ref.read(sharedPreferencesProvider);
     if (prefs.getBool('notifPermissionAsked') ?? false) return;
-    await prefs.setBool('notifPermissionAsked', true);
+    // v0.1.32 (исправление): флаг пишется ПОСЛЕ запроса, а не до. Прежде
+    // мгновенное убийство процесса, пока системный диалог висел, навсегда
+    // оставляло уведомления отключёнными (флаг уже в prefs, диалог
+    // никогда не повторится).
     await DazedPlatform.requestNotificationPermission();
+    await prefs.setBool('notifPermissionAsked', true);
   }
 
   /// Фидбек п.7: повторное применение выбранной иконки после обновления

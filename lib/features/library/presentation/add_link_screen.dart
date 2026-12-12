@@ -14,6 +14,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/log/log_service.dart';
 import '../../../core/security/url_guard.dart';
 import '../../../design_system/components.dart';
 import '../../../l10n/strings.dart';
@@ -52,9 +53,14 @@ class _AddLinkScreenState extends ConsumerState<AddLinkScreen> {
     _url = TextEditingController(text: widget.initialUrl ?? '');
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // Ссылка из Share intent могла прийти уже после открытия экрана.
+      if (!mounted) return;
       final incoming = ref.read(incomingLinkProvider);
       if ((incoming != null && incoming.isNotEmpty) && _url.text.isEmpty) {
-        _url.text = incoming;
+        // v0.1.32 (исправление): setState — бейдж провайдера строится в
+        // build() из _url.text; смена контроллера без setState не
+        // перестраивала State, бейдж «Яндекс Диск / папка» не появлялся,
+        // пока пользователь не вводил ещё символ.
+        setState(() => _url.text = incoming);
         ref.read(incomingLinkProvider.notifier).consume();
       }
     });
@@ -87,7 +93,9 @@ class _AddLinkScreenState extends ConsumerState<AddLinkScreen> {
     });
     ref.listen<String?>(incomingLinkProvider, (prev, next) {
       if (next != null && next.isNotEmpty) {
-        _url.text = next;
+        // v0.1.32 (исправление): setState — бейдж провайдера не
+        // перестраивался без пересборки State (см. initState).
+        setState(() => _url.text = next);
         ref.read(incomingLinkProvider.notifier).consume();
       }
     });
@@ -196,6 +204,8 @@ class _AddLinkScreenState extends ConsumerState<AddLinkScreen> {
 
   Future<void> _pasteFromClipboard() async {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
+    // v0.1.32 (исправление): экран мог закрыться, пока читался буфер.
+    if (!mounted) return;
     final text = data?.text?.trim();
     if (text != null && text.isNotEmpty) {
       // Автоматическое чтение буфера НЕ выполняется — только по явному нажатию
@@ -229,8 +239,17 @@ class _AddLinkScreenState extends ConsumerState<AddLinkScreen> {
       await ref.read(bulkImportControllerProvider.notifier).runFromText(text);
     } on PlatformException {
       _showBulkError(s.bulkFileReadFailed);
-    } catch (_) {
-      // Пользователь отменил выбор — не ошибка.
+    } catch (e) {
+      // v0.1.32 (исправление): отмена выбора приходит как null/пустой
+      // список, а не исключение — под «отмену» здесь попадали РЕАЛЬНЫЕ
+      // сбои (нет файлового менеджера, IOException при чтении), и тап
+      // «Массовый импорт» молча ничего не делал. Ошибка показывается
+      // и логируется.
+      LogService.I.warn(
+        LogCategory.library,
+        'bulk: выбор файла не удался — ${e.runtimeType}',
+      );
+      _showBulkError(s.bulkFileReadFailed);
     }
   }
 

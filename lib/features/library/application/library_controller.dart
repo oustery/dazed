@@ -60,6 +60,20 @@ class LibraryController extends AsyncNotifier<LibraryState> {
     return '$time$tail';
   }
 
+  /// v0.1.32 (исправление): сериализация мутаций. Read-modify-write
+  /// каждой мутации содержит await'ы (store.save); bulk-импорт запускает
+  /// [bulkConcurrency] параллельных воркеров, каждый звал add() — воркеры
+  /// читали один и тот же снимок и записывали поверх: часть источников
+  /// исчезала и из состояния, и с диска, хотя считалась «added».
+  Future<void> _mutationLock = Future<void>.value();
+
+  Future<void> _enqueueMutation(Future<void> Function() task) {
+    final next = _mutationLock.then((_) => task());
+    // Ошибка одной мутации не роняет цепочку для остальных.
+    _mutationLock = next.catchError((Object _) {});
+    return next;
+  }
+
   /// Добавление источника с проверкой ссылки у провайдера.
   /// Возвращает результат: ok / duplicate(existing) / error.
   Future<AddResult> add({
@@ -72,42 +86,48 @@ class LibraryController extends AsyncNotifier<LibraryState> {
     if (target == null) return const AddInvalid();
 
     final provider = providerRegistry.providerFor(target);
+    AddResult result;
     try {
+      // Сетевая проверка — вне блокировки (параллелится).
       final resolved = await provider.resolve(target);
-      final store = _store;
-      if (store == null) return const AddError('store-not-ready');
+      result = const AddError('store-not-ready');
+      await _enqueueMutation(() async {
+        final store = _store;
+        if (store == null) return; // store-not-ready
+        final current = state.value?.sources ?? const <LinkSource>[];
+        final existing = current
+            .where((s) => s.publicId == target.publicId)
+            .toList();
+        if (existing.isNotEmpty && !allowDuplicate) {
+          result = AddDuplicate(existing.first);
+          return;
+        }
 
-      final current = state.value?.sources ?? const <LinkSource>[];
-      final existing = current
-          .where((s) => s.publicId == target.publicId)
-          .toList();
-      if (existing.isNotEmpty && !allowDuplicate) {
-        return AddDuplicate(existing.first);
-      }
+        final source = LinkSource(
+          id: newId(),
+          provider: target.provider,
+          url: target.normalizedUrl,
+          publicId: target.publicId,
+          title: (title?.trim().isNotEmpty ?? false)
+              ? title!.trim()
+              : resolved.displayName,
+          note: note?.trim() ?? '',
+          favorite: false,
+          addedAt: DateTime.now(),
+          isRootFile: resolved.isRootFile,
+        );
 
-      final source = LinkSource(
-        id: newId(),
-        provider: target.provider,
-        url: target.normalizedUrl,
-        publicId: target.publicId,
-        title: (title?.trim().isNotEmpty ?? false)
-            ? title!.trim()
-            : resolved.displayName,
-        note: note?.trim() ?? '',
-        favorite: false,
-        addedAt: DateTime.now(),
-        isRootFile: resolved.isRootFile,
-      );
-
-      final updated = [...current, source]..sort(_byFavoriteThenAdded);
-      await store.save(updated);
-      state = AsyncData(LibraryState(sources: updated, storeReady: true));
-      LogService.I.info(
-        LogCategory.library,
-        'library: добавлен источник «${source.title}»'
-        ' (${target.provider.name}, ${target.publicId})',
-      );
-      return AddOk(source);
+        final updated = [...current, source]..sort(_byFavoriteThenAdded);
+        await store.save(updated);
+        state = AsyncData(LibraryState(sources: updated, storeReady: true));
+        LogService.I.info(
+          LogCategory.library,
+          'library: добавлен источник «${source.title}»'
+          ' (${target.provider.name}, ${target.publicId})',
+        );
+        result = AddOk(source);
+      });
+      return result;
     } on AppError catch (e) {
       LogService.I.warn(
         LogCategory.library,
@@ -138,15 +158,15 @@ class LibraryController extends AsyncNotifier<LibraryState> {
     }
   }
 
-  Future<void> remove(String id) async {
+  Future<void> remove(String id) => _enqueueMutation(() async {
     final store = _store;
     final current = state.value?.sources ?? const <LinkSource>[];
     final updated = current.where((s) => s.id != id).toList();
     if (store != null) await store.save(updated);
     state = AsyncData(LibraryState(sources: updated, storeReady: true));
-  }
+  });
 
-  Future<void> toggleFavorite(String id) async {
+  Future<void> toggleFavorite(String id) => _enqueueMutation(() async {
     final store = _store;
     final current = state.value?.sources ?? const <LinkSource>[];
     final updated =
@@ -156,9 +176,9 @@ class LibraryController extends AsyncNotifier<LibraryState> {
           ..sort(_byFavoriteThenAdded);
     if (store != null) await store.save(updated);
     state = AsyncData(LibraryState(sources: updated, storeReady: true));
-  }
+  });
 
-  Future<void> updateNote(String id, String note) async {
+  Future<void> updateNote(String id, String note) => _enqueueMutation(() async {
     final store = _store;
     final current = state.value?.sources ?? const <LinkSource>[];
     final updated = current
@@ -166,9 +186,9 @@ class LibraryController extends AsyncNotifier<LibraryState> {
         .toList();
     if (store != null) await store.save(updated);
     state = AsyncData(LibraryState(sources: updated, storeReady: true));
-  }
+  });
 
-  Future<void> markOpened(String id) async {
+  Future<void> markOpened(String id) => _enqueueMutation(() async {
     final store = _store;
     final current = state.value?.sources ?? const <LinkSource>[];
     final updated = current
@@ -176,7 +196,7 @@ class LibraryController extends AsyncNotifier<LibraryState> {
         .toList();
     if (store != null) await store.save(updated);
     state = AsyncData(LibraryState(sources: updated, storeReady: true));
-  }
+  });
 
   /// R-24: экспорт библиотеки — JSON-конверт с текущими источниками.
   /// Тот же формат, что и на диске, обёрнутый метаданными: файл пригоден

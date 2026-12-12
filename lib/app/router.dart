@@ -67,10 +67,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/folder/:sourceId',
         name: 'folder',
-        builder: (context, state) => FolderScreen(
-          sourceId: state.pathParameters['sourceId']!,
-          initialPath: state.uri.queryParameters['path'] ?? '/',
-        ),
+        builder: (context, state) =>
+            FolderScreen(sourceId: state.pathParameters['sourceId']!),
         routes: [
           GoRoute(
             path: 'photo',

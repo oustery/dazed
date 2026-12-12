@@ -76,6 +76,9 @@ class _LinkFieldState extends ConsumerState<LinkField> {
     // Явное действие пользователя — автоматическое чтение буфера
     // запрещено (раздел 3 плана, приватность).
     final data = await Clipboard.getData(Clipboard.kTextPlain);
+    // v0.1.32 (исправление): setState после async gap — пользователь мог
+    // закрыть экран, пока читался буфер (setState after dispose).
+    if (!mounted) return;
     final text = data?.text?.trim();
     if (text == null || text.isEmpty) return;
     _controller.text = text;
@@ -86,7 +89,10 @@ class _LinkFieldState extends ConsumerState<LinkField> {
 
   void _submit() {
     final url = _controller.text.trim();
-    if (url.isEmpty || _target == null) return;
+    // v0.1.32 (исправление): валидация синхронно. Прежде цель бралась из
+    // _target, который обновлял только дебаунс 300 мс: Enter в пределах
+    // окна дебаунса молча ничего не делал («Enter не работает»).
+    if (url.isEmpty || providerRegistry.detect(url) == null) return;
     widget.onSubmit?.call(url);
   }
 

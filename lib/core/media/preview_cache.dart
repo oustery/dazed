@@ -64,6 +64,16 @@ class PreviewCache {
     return 'p_${hash.toRadixString(36)}';
   }
 
+  /// Время файла без исключений: гонка с очисткой давала
+  /// FileSystemException прямо в компараторе сортировки.
+  DateTime _mtimeSafe(File f) {
+    try {
+      return f.lastModifiedSync();
+    } on FileSystemException {
+      return DateTime.fromMillisecondsSinceEpoch(0);
+    }
+  }
+
   /// Поддержка лимита: удаляем самые старые, пока кеш не впишется.
   Future<void> enforceLimit() async {
     final files = await _files();
@@ -73,7 +83,10 @@ class PreviewCache {
     }
     if (total <= limitBytes) return;
     final sorted = [...files]
-      ..sort((a, b) => a.lastModifiedSync().compareTo(b.lastModifiedSync()));
+      // v0.1.32 (исправление): lastModifiedSync() в компараторе бросал,
+      // если файл удалялся параллельной чисткой — необработанная ошибка
+      // зоны из unawaited enforceLimit. Безопасное время файла.
+      ..sort((a, b) => _mtimeSafe(a).compareTo(_mtimeSafe(b)));
     for (final f in sorted) {
       if (total <= limitBytes) break;
       try {

@@ -47,13 +47,19 @@ class FeedFilters {
   final MediaKind? kind;
   final String query;
 
+  /// v0.1.32 (исправление): явные флаги сброса. copyWith не отличает
+  /// «не передано» от «передано null», из-за чего чипы «Все» (провайдер
+  /// и тип) не сбрасывали фильтр — кнопки были мёртвыми (паттерн
+  /// clearDownloadTreeUri из settings_controller).
   FeedFilters copyWith({
     ProviderId? provider,
     MediaKind? kind,
     String? query,
+    bool clearProvider = false,
+    bool clearKind = false,
   }) => FeedFilters(
-    provider: provider ?? this.provider,
-    kind: kind ?? this.kind,
+    provider: clearProvider ? null : (provider ?? this.provider),
+    kind: clearKind ? null : (kind ?? this.kind),
     query: query ?? this.query,
   );
 

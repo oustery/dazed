@@ -409,15 +409,30 @@ class FolderController extends FamilyAsyncNotifier<FolderState, String> {
     state = AsyncData(current.copyWith(loadingMore: true));
     final provider = _registry.byId(current.resolved.providerId);
     final identity = current.breadcrumbs.last.identity;
-    state = AsyncData(
-      await _loadPage(
+    try {
+      final loaded = await _loadPage(
         current,
         provider,
         identity: identity,
         offset: current.offset,
         cancelToken: _cancelToken,
-      ),
-    );
+      );
+      // v0.1.32 (исправление): гонка навигации — страница папки A грузилась
+      // 3 с, пользователь ушёл в B, медленный ответ затирал содержимое и
+      // крошки. Устаревший ответ отбрасывается.
+      if (state.value?.breadcrumbs.last.identity != identity) return;
+      state = AsyncData(loaded);
+    } on AppError catch (e) {
+      // loadMore запускается из скролла fire-and-forget: ошибка (в т.ч.
+      // отмена при refresh) не должна уходить в зону необработанной.
+      if (state.value?.breadcrumbs.last.identity == identity) {
+        state = AsyncData(state.value!.copyWith(loadingMore: false, error: e));
+      }
+    } on Object {
+      if (state.value?.breadcrumbs.last.identity == identity) {
+        state = AsyncData(state.value!.copyWith(loadingMore: false));
+      }
+    }
   }
 
   /// Явное обновление (меню и R-16 pull-to-refresh). Возвращает true,
@@ -470,6 +485,9 @@ class FolderController extends FamilyAsyncNotifier<FolderState, String> {
       loadingMore: true,
       query: '',
       clearError: true,
+      // v0.1.32 (исправление): выделение не сбрасывалось при переходе в
+      // другую папку — appbar показывал «Выбрано N», FAB считал 0.
+      selection: const FolderSelection(),
     );
     state = AsyncData(next);
     final cache = ref.read(folderCacheProvider);
@@ -502,9 +520,15 @@ class FolderController extends FamilyAsyncNotifier<FolderState, String> {
         offset: 0,
         cancelToken: _cancelToken,
       );
+      // v0.1.32 (исправление): быстрая навигация — тап в B, затем в C;
+      // ответ B приходил последним и «выбрасывал» пользователя обратно
+      // в B. Устаревший ответ отбрасывается (identity не совпал).
+      if (state.value?.breadcrumbs.last.identity != identity) return;
       state = AsyncData(loaded);
     } on AppError catch (e) {
-      state = AsyncData(next.copyWith(loadingMore: false, error: e));
+      if (state.value?.breadcrumbs.last.identity == identity) {
+        state = AsyncData(next.copyWith(loadingMore: false, error: e));
+      }
       LogService.I.error(
         LogCategory.provider,
         'folder: загрузка страницы не удалась — ${e.code}',

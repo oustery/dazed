@@ -15,6 +15,7 @@ import '../../../core/util/file_size.dart';
 import '../../../design_system/tokens.dart';
 import '../../../providers/contract/cloud_provider.dart';
 import '../../downloads/application/enqueue_files.dart';
+import '../../library/application/library_controller.dart';
 import '../../settings/application/settings_controller.dart';
 import '../application/feed_controller.dart';
 
@@ -43,6 +44,22 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final s = ref.watch(stringsProvider);
     final theme = Theme.of(context);
     final feed = ref.watch(feedControllerProvider);
+    // v0.1.32 (исправление): лента строилась один раз за сессию —
+    // build() контроллера читает библиотеку без watched-зависимостей.
+    // (а) Холодный старт до загрузки libraryProvider кэшировал ПУСТУЮ
+    // ленту навсегда («Добавьте ссылки» при существующих ссылках);
+    // (б) новые источники никогда не появлялись в ленте. Инвалидация —
+    // при изменении ЧИСЛА источников (избранное/заметки ленту не трогают).
+    ref.listen<AsyncValue<LibraryState>>(libraryControllerProvider, (
+      prev,
+      next,
+    ) {
+      final p = prev?.valueOrNull?.sources.length;
+      final n = next.valueOrNull?.sources.length;
+      if (p != n) {
+        ref.invalidate(feedControllerProvider);
+      }
+    });
 
     return Scaffold(
       appBar: AppBar(
@@ -183,7 +200,9 @@ class _FilterChips extends ConsumerWidget {
             label: s.filterAll,
             value: 'all',
             selected: filters.provider == null ? 'all' : null,
-            onTap: (_) => onChanged(filters.copyWith()),
+            // v0.1.32 (исправление): copyWith() без аргументов возвращал
+            // те же фильтры — чип «Все» не сбрасывал провайдера.
+            onTap: (_) => onChanged(filters.copyWith(clearProvider: true)),
           ),
           chip<ProviderId>(
             label: s.providerYandex,
@@ -208,7 +227,9 @@ class _FilterChips extends ConsumerWidget {
             label: s.filterAll,
             value: MediaKind.other,
             selected: filters.kind == null ? MediaKind.other : null,
-            onTap: (_) => onChanged(filters.copyWith(kind: null)),
+            // v0.1.32 (исправление): copyWith(kind: null) сохранял прежний
+            // kind (null ?? this.kind) — чип «Все» не сбрасывал тип.
+            onTap: (_) => onChanged(filters.copyWith(clearKind: true)),
           ),
           chip<MediaKind>(
             label: s.kindVideo,

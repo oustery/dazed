@@ -251,12 +251,17 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen>
             style: const TextStyle(color: Colors.white),
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: Ds.s16),
-          FilledButton.icon(
-            onPressed: _load,
-            icon: const Icon(Icons.refresh_outlined),
-            label: Text(s.retry),
-          ),
+          // v0.1.32 (исправление): при неразбираемом item (_item == null)
+          // «Повторить» была мёртвой — _load рано выходил по null. Кнопка
+          // показывается только там, где повтор имеет смысл.
+          if (_item != null) ...[
+            const SizedBox(height: Ds.s16),
+            FilledButton.icon(
+              onPressed: _load,
+              icon: const Icon(Icons.refresh_outlined),
+              label: Text(s.retry),
+            ),
+          ],
         ],
       );
     }
