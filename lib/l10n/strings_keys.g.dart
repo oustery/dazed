@@ -287,6 +287,9 @@ mixin StringsKeysMixin {
   String get updateIntegrityFailed => get('updateIntegrityFailed');
   String get updateNotes => get('updateNotes');
   String get updateSize => get('updateSize');
+  String get updateScreenTitle => get('updateScreenTitle');
+  String get updateDownloadCancelled => get('updateDownloadCancelled');
+  String get updateStartingInstall => get('updateStartingInstall');
   String get offlineBanner => get('offlineBanner');
   String get backToLibrary => get('backToLibrary');
   String get etaSec => get('etaSec');

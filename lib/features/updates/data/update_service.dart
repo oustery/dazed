@@ -47,6 +47,13 @@ class UpdateUnavailable extends UpdateCheckResult {
   final String reasonCode;
 }
 
+/// v0.1.33: пользователь отменил загрузку на экране обновления. Отдельный
+/// тип: «отмена» не IntegrityError и не сеть — экран тихо возвращается в
+/// исходное состояние, без тоста об ошибке.
+class UpdateCancelled implements Exception {
+  const UpdateCancelled();
+}
+
 /// Сервис обновлений: проверка последнего стабильного релиза GitHub,
 /// проверка подписи манифеста, загрузка и проверка APK (раздел 9 плана).
 /// Сеть или недоступный GitHub не блокируют приложение.
@@ -215,9 +222,14 @@ class UpdateService {
 
   /// Загрузка APK в приватный кеш с проверкой размера и SHA-256.
   /// При любой ошибке проверки файл не считается пригодным к установке.
+  ///
+  /// v0.1.33: [cancelled] опрашивается между чанками — загрузка на экране
+  /// обновления отменяется («Отменить» или уход со экрана), частичный
+  /// файл удаляется. Без колбэка поведение прежнее.
   Future<String> downloadApk(
     UpdateAvailable available, {
     required void Function(int received, int? total) onProgress,
+    bool Function()? cancelled,
   }) async {
     final cache = await getTemporaryDirectory();
     final dir = Directory('${cache.path}${Platform.pathSeparator}update');
@@ -237,6 +249,12 @@ class UpdateService {
       final digest = _StreamingSha256();
       try {
         await for (final chunk in resp.stream) {
+          if (cancelled?.call() == true) {
+            // Частичный файл не годится для установки и занимает место.
+            await sink.close();
+            if (await target.exists()) await target.delete();
+            throw const UpdateCancelled();
+          }
           sink.add(chunk);
           digest.add(chunk);
           received += chunk.length;
@@ -269,13 +287,21 @@ class UpdateService {
 
   /// Запуск установки: проверка разрешения, запуск системного установщика.
   Future<bool> install(String apkPath) async {
-    final canInstall = await DazedPlatform.canRequestPackageInstalls();
+    final canInstall = await canRequestInstall();
     if (!canInstall) {
-      await DazedPlatform.openInstallPermissionSettings();
+      await openInstallPermissionSettings();
       return false;
     }
     return DazedPlatform.installApk(apkPath);
   }
+
+  /// v0.1.33: разрешения на установку — через сервис (экран обновления
+  /// и тесты работают с подменой; прямые вызовы DazedPlatform в UI —
+  /// только внутри сервиса).
+  Future<bool> canRequestInstall() => DazedPlatform.canRequestPackageInstalls();
+
+  Future<void> openInstallPermissionSettings() =>
+      DazedPlatform.openInstallPermissionSettings();
 }
 
 /// Потоковый SHA-256 при скачивании APK.
