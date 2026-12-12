@@ -346,6 +346,10 @@ const Map<String, String> kStringsRu = {
       'Проверка целостности обновления не пройдена — установка отменена',
   'updateNotes': 'Что нового',
   'updateSize': 'Размер',
+  // v0.1.33: changelog и прогресс — на отдельном экране обновления.
+  'updateScreenTitle': 'Обновление',
+  'updateDownloadCancelled': 'Загрузка отменена',
+  'updateStartingInstall': 'Запускаем установку…',
 
   // R-15: офлайн-режим
   'offlineBanner': 'Нет сети — библиотека и сохранённые папки доступны',
@@ -746,6 +750,10 @@ const Map<String, String> kStringsEn = {
       'Update integrity check failed — installation cancelled',
   'updateNotes': 'What’s new',
   'updateSize': 'Size',
+  // v0.1.33: changelog and progress live on a separate update screen.
+  'updateScreenTitle': 'Update',
+  'updateDownloadCancelled': 'Download cancelled',
+  'updateStartingInstall': 'Starting install…',
 
   // R-15: offline mode
   'offlineBanner': 'No network — library and saved folders stay available',
